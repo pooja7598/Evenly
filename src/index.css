@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --color-vermilion: #E74727;
+  --color-cream: #F8F4EC;
+  --color-card: #FFFFFF;
+  --color-charcoal: #252525;
+  --color-muted: #625E58;
+  --color-line: #E9E2D6;
+  --color-butter: #FFD447;
+  --color-lime: #B7D96B;
+  --color-lavender: #7B61D1;
+  --color-bubblegum: #F5A0BC;
+}
+
+@layer base {
+  html {
+    background: var(--color-cream);
+    color: var(--color-charcoal);
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-lavender);
+    outline-offset: 2px;
+  }
+}

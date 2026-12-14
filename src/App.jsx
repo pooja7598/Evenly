@@ -1,0 +1,46 @@
+import { Routes, Route } from 'react-router'
+import { AuthProvider, useAuth } from './lib/auth'
+import { Page, Header, Main, Notice, Loading } from './components/ui'
+import Home from './screens/Home'
+import StartTrip from './screens/StartTrip'
+import TripPage from './screens/TripPage'
+import Join from './screens/Join'
+
+function Gate({ children }) {
+  const { status, error } = useAuth()
+  if (status === 'ready') return children
+  return (
+    <Page>
+      <Header title="Hello" />
+      <Main>
+        {status === 'loading' && <Loading label="Getting your phone ready…" />}
+        {status === 'error' && error === 'missing-config' && (
+          <Notice title="Supabase isn't connected yet">
+            Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment, then reload.
+          </Notice>
+        )}
+        {status === 'error' && error !== 'missing-config' && (
+          <Notice title="Couldn't sign this phone in">
+            {error}. Check that anonymous sign-ins are turned on in Supabase.
+          </Notice>
+        )}
+      </Main>
+    </Page>
+  )
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <Gate>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/start" element={<StartTrip />} />
+          <Route path="/trips/:tripId" element={<TripPage />} />
+          <Route path="/join/:code" element={<Join />} />
+          <Route path="*" element={<Home />} />
+        </Routes>
+      </Gate>
+    </AuthProvider>
+  )
+}
