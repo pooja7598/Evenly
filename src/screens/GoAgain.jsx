@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useAuth } from '../lib/auth'
-import { getTrip, getRevivedTrip, reviveTrip } from '../lib/trips'
+import { getTrip, getRevivedTrip, reviveTrip, formatTripDates } from '../lib/trips'
 import { Page, Header, Main, PrimaryButton, Card, Avatar, Loading, Notice, Context, Footer, inputClass } from '../components/ui'
 import { useFormErrors, errorProps, FieldError, Req } from '../lib/formErrors'
 
@@ -70,8 +70,9 @@ export default function GoAgain() {
     e.preventDefault()
     if (saving) return
     const ok = check([
-      ['trip-name', tripName.trim() ? null : 'Add a trip name'],
-      ['end-date', datesBad ? 'The end date is before the start date' : null],
+      ['trip-name', tripName.trim() ? null : 'Give your trip a name'],
+      ['start-date', startDate ? null : 'Pick when the trip is'],
+      ['end-date', datesBad ? "The end date can't be before the start" : null],
     ])
     if (!ok) return
     setSaving(true)
@@ -115,19 +116,27 @@ export default function GoAgain() {
           </div>
 
           <div>
-            <p className="mb-2 font-bold">Dates</p>
+            <p className="mb-2 font-bold">
+              When
+              <Req />
+            </p>
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="mb-1 block text-sm text-muted">From</span>
                 <input
                   type="date"
+                  ref={field('start-date')}
                   className={`${inputClass} px-3`}
                   value={startDate}
+                  required
                   onChange={(e) => {
-                    clear('end-date')
-                    setStartDate(e.target.value)
-                    if (!endDate || e.target.value > endDate) setEndDate(e.target.value)
+                    const v = e.target.value
+                    clear('start-date', 'end-date')
+                    setStartDate(v)
+                    // The end date follows the start date (a one-day outing) unless it's already later.
+                    if (!endDate || endDate < v || endDate === startDate) setEndDate(v)
                   }}
+                  {...errorProps(errors, 'start-date')}
                 />
               </label>
               <label className="block">
@@ -138,6 +147,7 @@ export default function GoAgain() {
                   className={`${inputClass} px-3`}
                   value={endDate}
                   min={startDate || undefined}
+                  required
                   onChange={(e) => {
                     clear('end-date')
                     setEndDate(e.target.value)
@@ -146,8 +156,13 @@ export default function GoAgain() {
                 />
               </label>
             </div>
+            <FieldError name="start-date" errors={errors} />
             <FieldError name="end-date" errors={errors} />
-            <p className="mt-2 text-sm text-muted">Optional. Skip it for a single night out.</p>
+            <p className="mt-2 text-sm text-muted">
+              {startDate && !datesBad
+                ? `Shows on the trip as ${formatTripDates(startDate, endDate || startDate)}.`
+                : 'New dates for this trip. For a one-day outing, pick the same day twice.'}
+            </p>
           </div>
 
           <section aria-labelledby="who-heading">
