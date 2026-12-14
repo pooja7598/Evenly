@@ -1,41 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 
-const SEEN_KEY = 'evenly.splashSeen'
 const LOAD_LIMIT_MS = 1000
 
-// Show the splash only on this phone's first visit. If storage is blocked
-// (some private modes), skip it rather than risk showing it every time.
-function firstVisit() {
-  try {
-    if (localStorage.getItem(SEEN_KEY)) return false
-    localStorage.setItem('evenly.storageTest', '1')
-    localStorage.removeItem('evenly.storageTest')
-    return true
-  } catch {
-    return false
-  }
-}
-
-function markSeen() {
-  try {
-    localStorage.setItem(SEEN_KEY, new Date().toISOString())
-  } catch {
-    // nothing to do
-  }
-}
-
-// Full-screen logo video over the app on first open. The background matches the
+// Full-screen logo video over the app every time it is opened. The background matches the
 // video's own Vermilion (#E26036 as browsers decode it) so there is no visible edge. The app (and the page a link points to,
 // e.g. /join/<code>) loads underneath, so when the splash ends the person is
 // already on the right page.
 export default function Splash() {
-  const [show, setShow] = useState(firstVisit)
+  const [show, setShow] = useState(true) // every time the app is opened (each page load)
   const [leaving, setLeaving] = useState(false)
   const videoRef = useRef(null)
 
   useEffect(() => {
     if (!show) return
-    markSeen() // as soon as it starts, so it never shows again, even if the tab is closed mid-way
     const video = videoRef.current
     let started = false
     let fadeTimer
@@ -46,6 +23,9 @@ export default function Splash() {
     // iPhone Safari and in-app browsers only autoplay when muted is set as a property too.
     video.muted = true
     video.defaultMuted = true
+    video.setAttribute('muted', '')
+    video.setAttribute('playsinline', '')
+    video.setAttribute('webkit-playsinline', '')
     const onPlaying = () => {
       started = true
     }
@@ -77,7 +57,9 @@ export default function Splash() {
         setTimeout(() => setShow(false), 200)
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') setShow(false)
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+            setShow(false)
+        }
       }}
       className={`fixed inset-0 z-50 cursor-pointer bg-[#E26036] transition-opacity duration-200 ${
         leaving ? 'pointer-events-none opacity-0' : 'opacity-100'
