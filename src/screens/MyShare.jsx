@@ -191,43 +191,25 @@ export default function MyShare() {
               <h2 className="text-lg font-bold">Why {formatWholeRupees(total)}?</h2>
               <span className="text-[15px] text-muted">{billWord(myShares.length)} you were in</span>
             </div>
-            <ul className="mt-3 flex flex-col gap-3">
-              {myShares.map(({ bill, share: s }) => {
-                const c = category(bill.category)
-                const how =
-                  bill.split_type === 'manual'
-                    ? 'your part'
-                    : `${formatRupees(bill.amount_paise)} ÷ ${bill.share_count}`
-                return (
-                  <li key={bill.id} className="flex items-center gap-2">
-                    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-sm font-semibold ${c.className}`}>
-                      {c.label}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">
-                      {bill.title} · {how}
-                    </span>
-                    <span className="shrink-0 font-bold">{formatRupees(s.amount_paise)}</span>
-                  </li>
-                )
-              })}
-            </ul>
+            <WhyBills items={myShares} />
             {iPaid.length > 0 && (
               <>
                 <p className="mt-5 font-bold">You paid</p>
                 <ul className="mt-2 flex flex-col gap-2">
                   {iPaid.map((b) => (
-                    <li key={b.id} className="flex items-center justify-between gap-2">
-                      <span className="truncate">{b.title}</span>
-                      <span className="shrink-0 font-bold">{formatRupees(b.amount_paise)}</span>
+                    <li key={b.id} className="flex items-start justify-between gap-3">
+                      <span className="min-w-0 break-words">{b.title}</span>
+                      <span className="shrink-0 font-bold whitespace-nowrap">{formatRupees(b.amount_paise)}</span>
                     </li>
                   ))}
                 </ul>
-                <p className="mt-4 border-t border-line pt-3 text-sm text-muted">
-                  Your shares {formatRupees(sharesTotal)} − you paid {formatRupees(paidTotal)}, rounded to whole rupees
-                  and netted with the group.
-                </p>
               </>
             )}
+            <p className="mt-4 border-t border-line pt-3 text-sm text-muted">
+              {iPaid.length > 0
+                ? `Your shares ${formatRupees(sharesTotal)} − you paid ${formatRupees(paidTotal)}, rounded to whole rupees and netted with the group.`
+                : `Your shares ${formatRupees(sharesTotal)}, rounded to whole rupees and netted with the group.`}
+            </p>
           </Card>
         )}
 
@@ -244,3 +226,60 @@ export default function MyShare() {
   )
 }
 
+
+const WHY_SHOWN = 3
+
+// "Why ₹X?" bills: biggest part first, 3 shown, the rest behind "See all N bills".
+// Two lines per bill so nothing is ever cut off.
+function WhyBills({ items }) {
+  const [open, setOpen] = useState(false)
+  const sorted = [...items].sort(
+    (a, b) => b.share.amount_paise - a.share.amount_paise || a.bill.created_at.localeCompare(b.bill.created_at),
+  )
+  const shown = open ? sorted : sorted.slice(0, WHY_SHOWN)
+  const more = sorted.length > WHY_SHOWN
+  return (
+    <>
+      <ul id="why-bills" className="mt-3 flex flex-col divide-y divide-line">
+        {shown.map(({ bill, share }) => {
+          const c = category(bill.category)
+          const how = bill.split_type === 'manual' ? 'your part' : `${formatRupees(bill.amount_paise)} ÷ ${bill.share_count}`
+          return (
+            <li key={bill.id} className="py-3 first:pt-0">
+              <div className="flex items-start justify-between gap-3">
+                <span className="min-w-0 font-bold break-words">{bill.title}</span>
+                <span className="shrink-0 font-bold whitespace-nowrap">{formatRupees(share.amount_paise)}</span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+                <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${c.className}`}>{c.label}</span>
+                <span>{how}</span>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      {more && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="why-bills"
+          aria-label={`Show all ${sorted.length} bills`}
+          onClick={() => setOpen((v) => !v)}
+          className="mt-1 flex min-h-11 items-center gap-1.5 font-semibold text-charcoal underline underline-offset-4"
+        >
+          {open ? 'Show less' : `See all ${sorted.length} bills`}
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+            className={open ? 'rotate-180' : ''}
+          >
+            <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      )}
+    </>
+  )
+}
