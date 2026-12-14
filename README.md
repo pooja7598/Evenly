@@ -24,7 +24,7 @@ Layout and wording follow the 7-page Evenly wireframes (PDF in the project files
 ## Set up Supabase (once)
 1. Create a Supabase project.
 2. Authentication > Sign In / Providers > turn on **Allow anonymous sign-ins**.
-3. SQL Editor > New query > run each file in `sql/` once, in order (`01-setup.sql`, then `02-add-bill.sql`, `03-my-share.sql`, `04-wireframe-match.sql`, `05-claim-name.sql`, `06-close-trip.sql`, `07-settle.sql`, `08-reminders-nudges.sql`, …). Each file only adds to the ones before it.
+3. SQL Editor > New query > run each file in `sql/` once, in order (`01-setup.sql`, then `02-add-bill.sql`, `03-my-share.sql`, `04-wireframe-match.sql`, `05-claim-name.sql`, `06-close-trip.sql`, `07-settle.sql`, `08-reminders-nudges.sql`, `09-ai-events.sql`, …). Each file only adds to the ones before it.
 4. Copy the project URL and anon (publishable) key from Project Settings > API.
 
 ## Run locally
@@ -37,7 +37,12 @@ npm run dev
 ## Deploy on Vercel
 Import the repo in Vercel (framework preset: Vite), add the two environment variables
 `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, and deploy. `vercel.json` sends every
-path to the app so links like `/trips/…` and `/join/…` work on refresh.
+path except `/api/…` to the app so links like `/trips/…` and `/join/…` work on refresh.
+
+For "Just type it" (Add bill with AI) also add `GEMINI_API_KEY` (no `VITE_` prefix, so it stays
+on the server). Optional: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`). The AI runs only in
+the Vercel function `api/parse-bill.js`; it checks the phone is on the trip, never saves anything,
+and the app falls back to the normal form if it fails or takes over 5 seconds.
 
 ## How it works
 - Every phone gets a silent anonymous Supabase account on first visit (`src/lib/auth.jsx`).

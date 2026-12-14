@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useAuth } from '../lib/auth'
 import {
@@ -9,8 +9,14 @@ import {
   parseRupees,
   splitEqually,
   formatRupees,
+  parseBillWithAi,
+  logAiEvent,
+  guessFromText,
 } from '../lib/trips'
 import { Page, Header, Main, PrimaryButton, Card, Avatar, Loading, Notice, Context, Footer, inputClass } from '../components/ui'
+import { JustTypeIt, CheckCard } from '../components/AiBill'
+
+const AI_FIELDS = ['title', 'amount', 'paid_by', 'people_in', 'category']
 
 export default function AddBill() {
   const { tripId } = useParams()
@@ -52,20 +58,140 @@ export default function AddBill() {
       </Page>
     )
   }
-  return <AddBillForm trip={trip} userId={user.id} />
+  return <AddBillScreen trip={trip} userId={user.id} />
 }
 
-function AddBillForm({ trip, userId }) {
+// "Just type it" on top. Then either the AI check card, or the normal form
+// (empty, or filled with whatever the AI understood).
+function AddBillScreen({ trip, userId }) {
   const navigate = useNavigate()
   const members = trip.members ?? []
   const me = members.find((m) => m.user_id === userId)
 
-  const [title, setTitle] = useState('')
-  const [amountText, setAmountText] = useState('')
-  const [paidBy, setPaidBy] = useState(me?.id ?? members[0]?.id ?? '')
-  const [cat, setCat] = useState(null)
-  const [split, setSplit] = useState(trip.default_split)
-  const [exempt, setExempt] = useState(() => new Set())
+  const [text, setText] = useState('')
+  const [reading, setReading] = useState(false)
+  const [mode, setMode] = useState('form') // 'form' | 'check'
+  const [ai, setAi] = useState(null) // { result, aiFilled:Set, fallback:bool }
+  const [formKey, setFormKey] = useState(0)
+  const loggedEdits = useRef(new Set())
+  const readId = useRef(0)
+
+  function onAiEdit(field) {
+    if (loggedEdits.current.has(field)) return
+    loggedEdits.current.add(field)
+    logAiEvent(trip.id, 'ai_field_edited', { field })
+  }
+
+  async function read() {
+    const line = text.trim()
+    if (!line || reading) return
+    const id = ++readId.current
+    setReading(true)
+    const res = await parseBillWithAi(trip.id, line)
+    if (id !== readId.current) return
+    setReading(false)
+    loggedEdits.current = new Set()
+    if (res.ok) {
+      logAiEvent(trip.id, 'ai_read', { ms: res.ms })
+      const filled = new Set(AI_FIELDS.filter((f) => (f === 'people_in' ? res.result.people_in?.length : res.result[f] != null)))
+      setAi({ result: res.result, aiFilled: filled, fallback: false })
+      setMode('check')
+    } else {
+      logAiEvent(trip.id, 'ai_fallback', { reason: res.reason, ms: res.ms })
+      // Keep whatever we can read ourselves, then open the normal form.
+      const guess = guessFromText(line, members, me?.id)
+      const filled = new Set(AI_FIELDS.filter((f) => (f === 'people_in' ? false : guess[f] != null)))
+      setAi({ result: guess, aiFilled: filled, fallback: true })
+      setMode('form')
+      setFormKey((k) => k + 1)
+    }
+  }
+
+  function openForm() {
+    setMode('form')
+    setFormKey((k) => k + 1)
+  }
+
+  const done = () => navigate(`/trips/${trip.id}`, { replace: true })
+  const isAiForm = mode === 'form' && ai
+
+  return (
+    <Page>
+      <Header title="Add a bill" back={`/trips/${trip.id}`} />
+      <Main>
+        <div className="flex flex-col gap-6">
+          <Context>{trip.name} · open</Context>
+          <JustTypeIt value={text} onChange={setText} onRead={read} reading={reading} />
+
+          {isAiForm && ai.fallback && (
+            <p role="status" className="rounded-2xl border-2 border-butter bg-card px-4 py-3 font-semibold">
+              Couldn't read that in time. We filled in what we could; check the form below.
+            </p>
+          )}
+          {isAiForm && !ai.fallback && (
+            <p role="status" className="rounded-2xl bg-card px-4 py-3 text-[15px] text-muted">
+              Filled from your line. Change anything before you save.
+            </p>
+          )}
+
+          {mode === 'check' && ai ? (
+            <CheckCard
+              key={formKey}
+              trip={trip}
+              me={me}
+              result={ai.result}
+              onAiEdit={onAiEdit}
+              onFillForm={openForm}
+              onSaved={done}
+            />
+          ) : (
+            <>
+              {!ai && <p className="-mb-2 text-sm font-semibold tracking-wide text-muted uppercase">Or fill it in</p>}
+              <AddBillForm
+                key={formKey}
+                trip={trip}
+                userId={userId}
+                prefill={ai?.result ?? null}
+                method={ai ? 'ai_form' : 'form'}
+                aiFilled={ai?.aiFilled ?? null}
+                onAiEdit={onAiEdit}
+                onSaved={done}
+              />
+            </>
+          )}
+        </div>
+      </Main>
+      <Footer>
+        {mode === 'check' ? 'AI reads your line; nothing is saved until you tap Save.' : 'Nothing is saved until you tap Save.'}
+      </Footer>
+    </Page>
+  )
+}
+
+// Turns an AI (or guessed) reading into starting values for the form or check card.
+export function prefillToDraft(prefill, members, me) {
+  const byName = (n) => members.find((m) => m.name === n)
+  const people = (prefill?.people_in ?? []).map(byName).filter(Boolean)
+  return {
+    title: prefill?.title ?? '',
+    amountText: prefill?.amount != null ? String(prefill.amount) : '',
+    paidBy: byName(prefill?.paid_by)?.id ?? me?.id ?? members[0]?.id ?? '',
+    cat: prefill?.category ?? null,
+    inIds: new Set((people.length ? people : members).map((m) => m.id)),
+  }
+}
+
+export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiFilled = null, onAiEdit, onSaved }) {
+  const members = trip.members ?? []
+  const me = members.find((m) => m.user_id === userId)
+  const pre = prefillToDraft(prefill, members, me)
+
+  const [title, setTitle] = useState(pre.title)
+  const [amountText, setAmountText] = useState(pre.amountText)
+  const [paidBy, setPaidBy] = useState(pre.paidBy)
+  const [cat, setCat] = useState(pre.cat)
+  const [split, setSplit] = useState(prefill?.people_in?.length ? 'equal' : trip.default_split)
+  const [exempt, setExempt] = useState(() => new Set(members.filter((m) => !pre.inIds.has(m.id)).map((m) => m.id)))
   const [manual, setManual] = useState(() => ({})) // memberId -> { in: bool, text: string }
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
@@ -93,7 +219,11 @@ function AddBillForm({ trip, userId }) {
 
   const canSave = title.trim() && amountValid && paidBy && cat && splitReady && !saving
 
+  // Log the first change to any field the AI filled in.
+  const edited = (field) => aiFilled?.has(field) && onAiEdit?.(field)
+
   function toggleExempt(id) {
+    edited('people_in')
     setExempt((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
@@ -123,8 +253,9 @@ function AddBillForm({ trip, userId }) {
         category: cat,
         splitType: split,
         shares,
+        method,
       })
-      navigate(`/trips/${trip.id}`, { replace: true })
+      onSaved()
     } catch (err) {
       setError(err.message)
       setSaving(false)
@@ -144,11 +275,7 @@ function AddBillForm({ trip, userId }) {
       : `${formatRupees(-manualLeft)} too much. Amounts must add up to the bill.`
 
   return (
-    <Page>
-      <Header title="Add a bill" back={`/trips/${trip.id}`} />
-      <Main>
         <form onSubmit={onSave} className="flex flex-col gap-7">
-          <Context>{trip.name} · open</Context>
           <div>
             <label htmlFor="bill-title" className="mb-2 block font-bold">
               What was it for?
@@ -158,7 +285,10 @@ function AddBillForm({ trip, userId }) {
               className={inputClass}
               placeholder="Dinner at the dhaba"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                edited('title')
+                setTitle(e.target.value)
+              }}
               maxLength={60}
               autoComplete="off"
               required
@@ -177,7 +307,10 @@ function AddBillForm({ trip, userId }) {
                 placeholder="0"
                 inputMode="decimal"
                 value={amountText}
-                onChange={(e) => setAmountText(e.target.value)}
+                onChange={(e) => {
+                  edited('amount')
+                  setAmountText(e.target.value)
+                }}
                 autoComplete="off"
                 required
               />
@@ -204,7 +337,10 @@ function AddBillForm({ trip, userId }) {
                       name="paid-by"
                       className="sr-only"
                       checked={selected}
-                      onChange={() => setPaidBy(m.id)}
+                      onChange={() => {
+                        edited('paid_by')
+                        setPaidBy(m.id)
+                      }}
                     />
                     <Avatar name={m.name} index={i} size="size-8" />
                     <span className="font-semibold">
@@ -235,7 +371,10 @@ function AddBillForm({ trip, userId }) {
                       name="category"
                       className="sr-only"
                       checked={selected}
-                      onChange={() => setCat(c.value)}
+                      onChange={() => {
+                        edited('category')
+                        setCat(c.value)
+                      }}
                     />
                     {selected && <Check />}
                     {c.label}
@@ -373,13 +512,10 @@ function AddBillForm({ trip, userId }) {
             {saveHint && !saving && <p className="mt-2 text-center text-sm text-muted">{saveHint}</p>}
           </div>
         </form>
-      </Main>
-      <Footer>Nothing is saved until you tap Save.</Footer>
-    </Page>
   )
 }
 
-function Check() {
+export function Check() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
@@ -388,7 +524,7 @@ function Check() {
 }
 
 // A switch that always says its state in words.
-function Switch({ on, onLabel, offLabel, label, onChange, disabled }) {
+export function Switch({ on, onLabel, offLabel, label, onChange, disabled }) {
   return (
     <button
       type="button"

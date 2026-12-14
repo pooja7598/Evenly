@@ -130,7 +130,7 @@ export function splitEqually(totalPaise, count) {
   return Array.from({ length: count }, (_, i) => base + (i < extra ? 1 : 0))
 }
 
-export async function addBill({ tripId, title, amountPaise, paidByMemberId, category, splitType, shares }) {
+export async function addBill({ tripId, title, amountPaise, paidByMemberId, category, splitType, shares, method = 'form' }) {
   const { data, error } = await supabase.rpc('add_bill', {
     p_trip_id: tripId,
     p_title: title,
@@ -139,7 +139,7 @@ export async function addBill({ tripId, title, amountPaise, paidByMemberId, cate
     p_category: category,
     p_split_type: splitType,
     p_shares: shares,
-    p_method: 'form',
+    p_method: method,
   })
   if (error) throw error
   return data
@@ -319,4 +319,78 @@ export function downloadReminderIcs({ date, tripName, url }) {
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+
+// Add bill with AI: sends the typed line to our Vercel function (/api/parse-bill),
+// which holds the Gemini key. Gives up after 5 seconds.
+export async function parseBillWithAi(tripId, text, { timeoutMs = 5000 } = {}) {
+  const { data } = await supabase.auth.getSession()
+  const token = data?.session?.access_token
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const started = Date.now()
+  try {
+    const r = await fetch('/api/parse-bill', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token ?? ''}` },
+      body: JSON.stringify({ trip_id: tripId, text }),
+      signal: controller.signal,
+    })
+    const body = await r.json().catch(() => ({}))
+    if (!r.ok || !body.ok) return { ok: false, reason: body.reason || body.error || `http_${r.status}`, ms: Date.now() - started }
+    return { ok: true, result: body.result, ms: Date.now() - started }
+  } catch (e) {
+    return { ok: false, reason: e?.name === 'AbortError' ? 'timeout' : 'network', ms: Date.now() - started }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// Logs ai_field_edited / ai_fallback / ai_read. Never blocks the screen.
+export function logAiEvent(tripId, type, props = {}) {
+  supabase
+    .rpc('log_ai_event', { p_trip_id: tripId, p_type: type, p_props: props })
+    .then(({ error }) => error && console.warn('log_ai_event', error.message))
+}
+
+// Rough local reading of a typed line, used only when the AI fails:
+// the first number is the amount; a name (or its first 4 letters) before
+// "paid"/"ne" is the payer; a few common words give the title and category.
+const GUESS_WORDS = [
+  [/\b(petrol|diesel|fuel|cab|taxi|auto|uber|ola|toll|parking)\b/, 'transport'],
+  [/\b(dinner|lunch|breakfast|chai|coffee|snacks?|drinks?|food|biryani|pizza)\b/, 'food_dining'],
+  [/\b(hotel|stay|airbnb|flight|train|bus|tickets?)\b/, 'travel'],
+  [/\b(movie|party|club|game|entry)\b/, 'entertainment'],
+  [/\b(shopping|clothes|gift)\b/, 'shopping'],
+  [/\b(rent|electricity|wifi|groceries|grocery)\b/, 'home_bills'],
+]
+export function guessFromText(text, members, myId) {
+  const t = text.toLowerCase()
+  const m = t.replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*(k|lakh)?\b/)
+  let amount = null
+  if (m) amount = Number(m[1]) * (m[2] === 'k' ? 1000 : m[2] === 'lakh' ? 100000 : 1)
+  const said = t.match(/([a-z]+)\s+(?:paid|ne|pay)\b/)?.[1]
+  const payer =
+    said &&
+    members.find((x) => {
+      const n = x.name.toLowerCase()
+      return n === said || (said.length >= 4 && n.startsWith(said.slice(0, 4)))
+    })
+  let title = null
+  let category = null
+  for (const [re, cat] of GUESS_WORDS) {
+    const w = t.match(re)?.[1]
+    if (w) {
+      title = w.charAt(0).toUpperCase() + w.slice(1)
+      category = cat
+      break
+    }
+  }
+  return {
+    title,
+    amount: amount && amount > 0 ? amount : null,
+    paid_by: payer?.name ?? (/\b(maine|mene|i paid)\b/.test(t) ? members.find((x) => x.id === myId)?.name ?? null : null),
+    people_in: [],
+    category,
+  }
 }
