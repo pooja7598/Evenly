@@ -43,7 +43,7 @@ export async function startTrip({ tripName, myName, friendNames, defaultSplit })
 export async function getTrip(tripId) {
   const { data, error } = await supabase
     .from('trips')
-    .select('id, name, default_split, share_code, created_at, members(id, name, is_starter, user_id, position), bills(id, title, amount_paise, created_at)')
+    .select('id, name, default_split, share_code, created_at, members(id, name, is_starter, user_id, position), bills(id, title, amount_paise, paid_by_member_id, category, split_type, is_open, created_at, bill_shares(member_id, amount_paise))')
     .eq('id', tripId)
     .order('position', { referencedTable: 'members', ascending: true })
     .order('created_at', { referencedTable: 'bills', ascending: false })
@@ -67,4 +67,55 @@ export function formatRupees(paise) {
     currency: 'INR',
     maximumFractionDigits: paise % 100 === 0 ? 0 : 2,
   }).format(paise / 100)
+}
+
+// Category colours: every pill shows the word too, never colour alone.
+export const CATEGORIES = [
+  { value: 'travel', label: 'Travel', className: 'bg-lavender text-white' },
+  { value: 'food_dining', label: 'Food & Dining', className: 'bg-butter text-charcoal' },
+  { value: 'shopping', label: 'Shopping', className: 'bg-bubblegum text-charcoal' },
+  { value: 'home_bills', label: 'Home & Bills', className: 'bg-lime text-charcoal' },
+  { value: 'entertainment', label: 'Entertainment', className: 'bg-peach text-charcoal' },
+  { value: 'transport', label: 'Transport', className: 'bg-teal text-charcoal' },
+]
+
+export function category(value) {
+  return CATEGORIES.find((c) => c.value === value) ?? { value, label: value, className: 'bg-line text-charcoal' }
+}
+
+// "1,234.50" or "1234.5" -> 123450 paise. Returns null if not a valid amount.
+export function parseRupees(text) {
+  const clean = String(text ?? '').replace(/[,\s₹]/g, '')
+  if (!/^\d+(\.\d{0,2})?$/.test(clean)) return null
+  const [whole, frac = ''] = clean.split('.')
+  return Number(whole) * 100 + Number(frac.padEnd(2, '0'))
+}
+
+// Splits paise equally; the first people in the list get the leftover paise
+// (matches the database's split).
+export function splitEqually(totalPaise, count) {
+  if (!count) return []
+  const base = Math.floor(totalPaise / count)
+  const extra = totalPaise % count
+  return Array.from({ length: count }, (_, i) => base + (i < extra ? 1 : 0))
+}
+
+export async function addBill({ tripId, title, amountPaise, paidByMemberId, category, splitType, shares }) {
+  const { data, error } = await supabase.rpc('add_bill', {
+    p_trip_id: tripId,
+    p_title: title,
+    p_amount_paise: amountPaise,
+    p_paid_by_member_id: paidByMemberId,
+    p_category: category,
+    p_split_type: splitType,
+    p_shares: shares,
+    p_method: 'form',
+  })
+  if (error) throw error
+  return data
+}
+
+export async function setBillParticipation(billId, isIn) {
+  const { error } = await supabase.rpc('set_bill_participation', { p_bill_id: billId, p_in: isIn })
+  if (error) throw error
 }

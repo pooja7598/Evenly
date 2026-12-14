@@ -5,6 +5,7 @@ import Home from './screens/Home'
 import StartTrip from './screens/StartTrip'
 import TripPage from './screens/TripPage'
 import Join from './screens/Join'
+import AddBill from './screens/AddBill'
 
 function Gate({ children }) {
   const { status, error } = useAuth()
@@ -37,6 +38,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/start" element={<StartTrip />} />
           <Route path="/trips/:tripId" element={<TripPage />} />
+          <Route path="/trips/:tripId/bills/new" element={<AddBill />} />
           <Route path="/join/:code" element={<Join />} />
           <Route path="*" element={<Home />} />
         </Routes>

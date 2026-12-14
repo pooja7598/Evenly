@@ -22,7 +22,7 @@ export function Header({ title, back, pill }) {
           </Link>
         </div>
         {pill && (
-          <span className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-charcoal">
+          <span className="max-w-[55%] truncate rounded-full bg-white px-4 py-2 text-sm font-semibold text-charcoal">
             {pill}
           </span>
         )}
@@ -41,7 +41,7 @@ export function Main({ children, className = '' }) {
 }
 
 const base =
-  'flex w-full items-center justify-center gap-2 rounded-2xl px-5 font-bold transition active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed'
+  'flex w-full items-center justify-center gap-2 rounded-2xl px-5 font-bold transition-transform active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed'
 
 // Main action: Vermilion with white 18px bold text.
 export function PrimaryButton({ as: As = 'button', className = '', ...props }) {

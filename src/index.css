@@ -13,6 +13,9 @@
   --color-lime: #B7D96B;
   --color-lavender: #7B61D1;
   --color-bubblegum: #F5A0BC;
+  /* Extra category colours (guesses): teal from the design mockups, soft peach. */
+  --color-teal: #7FCDC6;
+  --color-peach: #FFC48C;
 }
 
 @layer base {

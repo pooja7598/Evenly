@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
-import { useParams } from 'react-router'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router'
 import { useAuth } from '../lib/auth'
-import { getTrip, shareLink, whatsAppUrl, splitLabel, formatRupees } from '../lib/trips'
+import { getTrip, shareLink, whatsAppUrl, splitLabel, formatRupees, category, setBillParticipation } from '../lib/trips'
 import { Page, Header, Main, PrimaryButton, SecondaryButton, Card, Avatar, Loading, Notice } from '../components/ui'
 
 export default function TripPage() {
@@ -9,11 +9,11 @@ export default function TripPage() {
   const { user } = useAuth()
   const [trip, setTrip] = useState(undefined)
   const [error, setError] = useState(null)
-  const [billNote, setBillNote] = useState(false)
 
+  const load = useCallback(() => getTrip(tripId).then(setTrip).catch((e) => setError(e.message)), [tripId])
   useEffect(() => {
-    getTrip(tripId).then(setTrip).catch((e) => setError(e.message))
-  }, [tripId])
+    load()
+  }, [load])
 
   if (error || trip === null) {
     return (
@@ -41,6 +41,7 @@ export default function TripPage() {
   const members = trip.members ?? []
   const bills = trip.bills ?? []
   const link = shareLink(trip.share_code)
+  const me = members.find((m) => m.user_id === user.id)
 
   return (
     <Page>
@@ -96,32 +97,103 @@ export default function TripPage() {
               <p className="mt-1 text-muted">Add the first one when someone pays for something.</p>
             </Card>
           ) : (
-            <Card>
-              <ul>
-                {bills.map((b) => (
-                  <li key={b.id} className="flex justify-between border-b border-line px-5 py-3 last:border-b-0">
-                    <span className="font-semibold">{b.title}</span>
-                    <span className="font-bold">{formatRupees(b.amount_paise)}</span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
+            <ul className="flex flex-col gap-3">
+              {bills.map((b) => (
+                <BillRow key={b.id} bill={b} members={members} me={me} onChanged={load} />
+              ))}
+            </ul>
           )}
         </section>
 
         <div className="sticky bottom-0 -mx-5 mt-auto bg-cream/95 px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur">
-          <PrimaryButton type="button" onClick={() => setBillNote(true)}>
+          <PrimaryButton as={Link} to={`/trips/${trip.id}/bills/new`}>
             <span aria-hidden="true" className="text-2xl leading-none">+</span>
             Add bill
           </PrimaryButton>
-          {billNote && (
-            <p role="status" className="mt-2 text-center text-sm text-muted">
-              Adding bills is the next screen we build.
-            </p>
-          )}
         </div>
       </Main>
     </Page>
+  )
+}
+
+function BillRow({ bill, members, me, onChanged }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(null)
+  const cat = category(bill.category)
+  const shares = bill.bill_shares ?? []
+  const payer = members.find((m) => m.id === bill.paid_by_member_id)
+  const payerName = payer ? (payer.id === me?.id ? 'You' : payer.name) : 'Someone'
+  const iTicked = me && shares.some((s) => s.member_id === me.id)
+  const myShare = me && shares.find((s) => s.member_id === me.id)
+
+  let how
+  if (bill.is_open) how = `Open · ${shares.length} ticked so far`
+  else if (bill.split_type === 'manual') how = `Manual split · ${shares.length} ${shares.length === 1 ? 'person' : 'people'}`
+  else how = `Split equally · ${shares.length} ${shares.length === 1 ? 'person' : 'people'}`
+
+  async function toggle() {
+    setBusy(true)
+    setErr(null)
+    try {
+      await setBillParticipation(bill.id, !iTicked)
+      await onChanged()
+    } catch (e) {
+      setErr(e.message)
+    }
+    setBusy(false)
+  }
+
+  return (
+    <li>
+      <Card className="p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <span className={`inline-block rounded-full px-3 py-0.5 text-sm font-semibold ${cat.className}`}>
+              {cat.label}
+            </span>
+            <p className="mt-1.5 truncate text-[17px] font-bold">{bill.title}</p>
+            <p className="text-sm text-muted">
+              {payerName} paid · {how}
+            </p>
+          </div>
+          <div className="shrink-0 text-right">
+            <p className="text-[19px] font-extrabold">{formatRupees(bill.amount_paise)}</p>
+            {myShare && !bill.is_open && (
+              <p className="text-sm text-muted">Your share {formatRupees(myShare.amount_paise)}</p>
+            )}
+            {myShare && bill.is_open && (
+              <p className="text-sm text-muted">Your share so far {formatRupees(myShare.amount_paise)}</p>
+            )}
+          </div>
+        </div>
+        {bill.is_open && me && (
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={Boolean(iTicked)}
+            onClick={toggle}
+            disabled={busy}
+            className={`mt-3 flex min-h-12 w-full items-center gap-3 rounded-2xl border-2 px-4 font-semibold disabled:opacity-60 ${
+              iTicked ? 'border-charcoal bg-lime' : 'border-line bg-cream'
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`grid size-6 place-items-center rounded-md border-2 border-charcoal ${iTicked ? 'bg-charcoal text-white' : 'bg-white'}`}
+            >
+              {iTicked && (
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                  <path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </span>
+            <span className="flex-1 text-left">I was part of this</span>
+            <span className="text-sm">{iTicked ? 'Ticked' : 'Not ticked'}</span>
+          </button>
+        )}
+        {err && <p role="alert" className="mt-2 text-sm font-semibold">{err}</p>}
+      </Card>
+    </li>
   )
 }
 
