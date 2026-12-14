@@ -24,7 +24,7 @@ Layout and wording follow the 7-page Evenly wireframes (PDF in the project files
 ## Set up Supabase (once)
 1. Create a Supabase project.
 2. Authentication > Sign In / Providers > turn on **Allow anonymous sign-ins**.
-3. SQL Editor > New query > run each file in `sql/` once, in order (`01-setup.sql`, then `02-add-bill.sql`, `03-my-share.sql`, `04-wireframe-match.sql`, `05-claim-name.sql`, `06-close-trip.sql`, `07-settle.sql`, `08-reminders-nudges.sql`, `09-ai-events.sql`, `10-go-again.sql`, `11-remove-upi.sql`, …). Each file only adds to the ones before it.
+3. SQL Editor > New query > run each file in `sql/` once, in order (`01-setup.sql`, then `02-add-bill.sql`, `03-my-share.sql`, `04-wireframe-match.sql`, `05-claim-name.sql`, `06-close-trip.sql`, `07-settle.sql`, `08-reminders-nudges.sql`, `09-ai-events.sql`, `10-go-again.sql`, `11-remove-upi.sql`, `12-start-trip-required.sql`, …). Each file only adds to the ones before it.
 4. Copy the project URL and anon (publishable) key from Project Settings > API.
 
 ## Run locally

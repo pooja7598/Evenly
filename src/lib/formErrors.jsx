@@ -30,6 +30,12 @@ export function useFormErrors() {
     return false
   }
 
+  // One field only (e.g. a friend's name that's already on the trip); other errors stay.
+  function flag(name, message) {
+    setErrors((prev) => ({ ...prev, [name]: message }))
+    requestAnimationFrame(() => focusAndShake(els.current[name]))
+  }
+
   const clear = useCallback((...names) => {
     setErrors((prev) => {
       if (!names.some((n) => n in prev)) return prev
@@ -39,7 +45,7 @@ export function useFormErrors() {
     })
   }, [])
 
-  return { errors, check, clear, field }
+  return { errors, check, clear, field, flag }
 }
 
 export function focusAndShake(el) {
