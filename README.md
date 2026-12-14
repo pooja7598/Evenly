@@ -1,5 +1,7 @@
 # evenly.
 
+An App That Keeps Money Between Friends Settled
+
 Split the cost of a trip or night out with friends. Mobile-first (390px), React + Vite + Tailwind, Supabase, deploys on Vercel.
 
 ## Screens built so far
