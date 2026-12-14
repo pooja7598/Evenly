@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useAuth } from '../lib/auth'
-import { getTrip, shareLink, whatsAppUrl, formatRupees, formatTripDates, category, setBillParticipation } from '../lib/trips'
-import { Page, Header, Main, PrimaryButton, SecondaryButton, Card, Avatar, Loading, Notice, Context, Footer } from '../components/ui'
+import {
+  getTrip,
+  shareLink,
+  whatsAppUrl,
+  formatRupees,
+  formatTripDates,
+  category,
+  setBillParticipation,
+  getNewPhoneRequests,
+  decideNewPhone,
+} from '../lib/trips'
+import { Page, Header, Main, PrimaryButton, SecondaryButton, QuietButton, Card, Avatar, Loading, Notice, Context, Footer } from '../components/ui'
 
 export default function TripPage() {
   const { tripId } = useParams()
@@ -56,6 +66,8 @@ export default function TripPage() {
       <Header title={trip.name} pill="Open" />
       <Main className="flex flex-col gap-6">
         <Context>{context}</Context>
+
+        {me?.is_starter && <NewPhoneRequests tripId={trip.id} onChanged={load} />}
 
         {me && (
           <Link
@@ -230,5 +242,58 @@ function WhatsAppIcon() {
     <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
       <path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm0 18.2a8.2 8.2 0 01-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1112 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 01-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 00-.7.3 3 3 0 00-.9 2.2 5.2 5.2 0 001.1 2.8 11.9 11.9 0 004.6 4c1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.2-.2-.5-.3z" />
     </svg>
+  )
+}
+
+// Starter only: approve or decline "That's me, but on a new phone" requests.
+function NewPhoneRequests({ tripId, onChanged }) {
+  const [requests, setRequests] = useState([])
+  const [busy, setBusy] = useState(null)
+  const [err, setErr] = useState(null)
+
+  const load = useCallback(() => getNewPhoneRequests(tripId).then(setRequests).catch(() => {}), [tripId])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  async function decide(id, approve) {
+    setBusy(id)
+    setErr(null)
+    try {
+      await decideNewPhone(id, approve)
+      await load()
+      await onChanged()
+    } catch (e) {
+      setErr(e.message)
+    }
+    setBusy(null)
+  }
+
+  if (requests.length === 0) return null
+  return (
+    <section aria-label="New phone requests" className="flex flex-col gap-3">
+      {requests.map((r) => (
+        <Card key={r.id} className="border-2 border-charcoal p-5">
+          <p className="text-lg font-bold">{r.name} on a new phone?</p>
+          <p className="mt-1 text-muted">
+            Someone opened the trip link and says they're {r.name} on a new phone. Approving moves {r.name}'s share to
+            that phone, and the old phone loses access.
+          </p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <PrimaryButton onClick={() => decide(r.id, true)} disabled={busy === r.id}>
+              Approve
+            </PrimaryButton>
+            <QuietButton onClick={() => decide(r.id, false)} disabled={busy === r.id}>
+              Decline
+            </QuietButton>
+          </div>
+        </Card>
+      ))}
+      {err && (
+        <p role="alert" className="font-semibold">
+          {err}
+        </p>
+      )}
+    </section>
   )
 }

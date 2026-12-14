@@ -146,3 +146,32 @@ export function formatTripDates(start, end) {
   if (a.getUTCMonth() === b.getUTCMonth() && a.getUTCFullYear() === b.getUTCFullYear()) return `${day(a)}–${day(b)} ${mon(b)}${yr(b)}`
   return `${day(a)} ${mon(a)}${a.getUTCFullYear() !== b.getUTCFullYear() ? ` ${a.getUTCFullYear()}` : ''} – ${day(b)} ${mon(b)}${yr(b)}`
 }
+
+// ---------- Claim your name ----------
+export async function getTripForClaim(code) {
+  const { data, error } = await supabase.rpc('get_trip_for_claim', { p_share_code: code })
+  if (error) throw error
+  return data // null if the link doesn't match a trip
+}
+
+export async function claimMember(code, memberId) {
+  const { data, error } = await supabase.rpc('claim_member', { p_share_code: code, p_member_id: memberId })
+  if (error) throw error
+  return data // trip id
+}
+
+export async function requestNewPhone(code, memberId) {
+  const { error } = await supabase.rpc('request_new_phone', { p_share_code: code, p_member_id: memberId })
+  if (error) throw error
+}
+
+export async function getNewPhoneRequests(tripId) {
+  const { data, error } = await supabase.rpc('get_new_phone_requests', { p_trip_id: tripId })
+  if (error) throw error
+  return data ?? []
+}
+
+export async function decideNewPhone(requestId, approve) {
+  const { error } = await supabase.rpc('decide_new_phone', { p_request_id: requestId, p_approve: approve })
+  if (error) throw error
+}
