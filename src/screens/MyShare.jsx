@@ -5,6 +5,8 @@ import { getTrip, getMyShare, category, formatRupees, formatWholeRupees, formatT
 import { Page, Header, Main, Card, Avatar, Loading, Notice, Context, Footer, QuietButton, PrimaryButton } from '../components/ui'
 import { PaymentStatus } from '../components/Status'
 import { UpiCard } from '../components/UpiCard'
+import { Alerts } from '../components/Alerts'
+import { ReminderPicker } from '../components/ReminderPicker'
 
 export default function MyShare() {
   const { tripId } = useParams()
@@ -84,6 +86,8 @@ export default function MyShare() {
       <Header title={trip.name} pill={trip.closed_at ? 'Closed' : 'Open'} pillIcon={trip.closed_at ? 'lock' : undefined} />
       <Main className="flex flex-col gap-5">
         <Context>{context}</Context>
+
+        <Alerts tripId={trip.id} />
 
         <section aria-label="Your total" className="rounded-[28px] bg-butter p-6">
           <p className="text-lg font-semibold">
@@ -226,6 +230,10 @@ export default function MyShare() {
               </>
             )}
           </Card>
+        )}
+
+        {mode === 'owe' && people.some((p) => p.status !== 'confirmed' && p.status !== 'says_paid') && (
+          <ReminderPicker tripId={trip.id} tripName={trip.name} />
         )}
 
         <UpiCard />

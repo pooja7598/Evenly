@@ -247,3 +247,76 @@ export function upiUrl({ upiId, payeeName, amountRupees, tripName }) {
 export function methodLabel(method) {
   return method === 'cash' ? 'cash' : method === 'upi' ? 'UPI' : null
 }
+
+// ---------- Reminders and nudges ----------
+export async function getMyReminder(tripId) {
+  const { data, error } = await supabase.rpc('get_my_reminder', { p_trip_id: tripId })
+  if (error) throw error
+  return data
+}
+
+export async function setMyReminder(tripId, choice, date) {
+  const { error } = await supabase.rpc('set_my_reminder', { p_trip_id: tripId, p_choice: choice, p_date: date || null })
+  if (error) throw error
+}
+
+export async function getMyAlerts() {
+  const { data, error } = await supabase.rpc('get_my_alerts')
+  if (error) throw error
+  return data ?? []
+}
+
+export async function sendNudge(settlementId) {
+  const { data, error } = await supabase.rpc('send_nudge', { p_settlement_id: settlementId })
+  if (error) throw error
+  return data // the nudge text
+}
+
+export function whatsAppTextUrl(text) {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`
+}
+
+export function formatDay(isoDate) {
+  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+}
+
+// Downloads an all-day calendar event (with a 10 am alert) for the reminder day.
+export function downloadReminderIcs({ date, tripName, url }) {
+  const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\n/g, '\\n')
+  const d = date.replace(/-/g, '')
+  const next = new Date(`${date}T00:00:00Z`)
+  next.setUTCDate(next.getUTCDate() + 1)
+  const end = next.toISOString().slice(0, 10).replace(/-/g, '')
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
+  const summary = `Settle your ${tripName} share on Evenly`
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Evenly//Reminder//EN',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',
+    `UID:${crypto.randomUUID()}@evenly`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${d}`,
+    `DTEND;VALUE=DATE:${end}`,
+    `SUMMARY:${esc(summary)}`,
+    `DESCRIPTION:${esc(`Open Evenly to settle in two taps: ${url}`)}`,
+    `URL:${url}`,
+    'BEGIN:VALARM',
+    'TRIGGER:PT10H',
+    'ACTION:DISPLAY',
+    `DESCRIPTION:${esc(summary)}`,
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  ].join('\r\n')
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = `evenly-reminder-${d}.ics`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}

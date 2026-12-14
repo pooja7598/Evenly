@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { getTrip, getComingBack, confirmSettlement, formatWholeRupees } from '../lib/trips'
-import { Page, Header, Main, Card, Avatar, Loading, Notice, Footer, PrimaryButton, QuietButton } from '../components/ui'
+import { getTrip, getComingBack, confirmSettlement, sendNudge, whatsAppTextUrl, formatWholeRupees } from '../lib/trips'
+import { Page, Header, Main, Card, Avatar, Loading, Notice, Footer, PrimaryButton, QuietButton, SecondaryButton } from '../components/ui'
 import { PaymentStatus } from '../components/Status'
 
 // Payer's view (wireframe page 3): who has paid you back.
@@ -25,6 +25,18 @@ export default function ComingBack() {
   useEffect(() => {
     load()
   }, [load])
+
+  async function nudge(id) {
+    setBusy(id)
+    setError(null)
+    try {
+      await sendNudge(id)
+      await load()
+    } catch (e) {
+      setError(e.message)
+    }
+    setBusy(null)
+  }
 
   async function confirm(id) {
     setBusy(id)
@@ -66,7 +78,7 @@ export default function ComingBack() {
 
   return (
     <Page>
-      <Header title="Coming back to you" pill={trip.name} />
+      <Header title="Coming back to you" pill={data.days_since_closed != null && trip.closed_at ? `${trip.name} · Day ${data.days_since_closed}` : trip.name} />
       <Main className="flex flex-col gap-4">
         {!trip.closed_at ? (
           <Notice title="Nothing to collect yet">
@@ -114,15 +126,61 @@ export default function ComingBack() {
             ))}
 
             {notYet.map((p) => (
-              <Card key={p.settlement_id} className="flex items-center gap-3 p-4">
-                <Avatar name={p.name} index={idx(p.member_id)} muted />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[18px] font-bold">
-                    {p.name} · {formatWholeRupees(p.amount_rupees)}
-                  </p>
-                  <p className="text-muted">{p.joined ? 'Not yet' : 'Not yet · hasn’t opened the link'}</p>
+              <Card key={p.settlement_id} className="p-4">
+                <div className="flex items-center gap-3">
+                  <Avatar name={p.name} index={idx(p.member_id)} muted />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[17px] font-bold break-words">
+                      {p.name} · {formatWholeRupees(p.amount_rupees)}
+                    </p>
+                    <p className="text-muted">
+                      {!p.joined
+                        ? 'Not yet · hasn’t opened the link'
+                        : p.nudge === 'open'
+                          ? 'Not yet · their reminder day has passed, so a nudge is open'
+                          : p.nudge === 'sent'
+                            ? 'Not yet · nudged'
+                            : 'Not yet'}
+                    </p>
+                  </div>
+                  <PaymentStatus status="not_yet" showNotYet />
                 </div>
-                <PaymentStatus status="not_yet" showNotYet />
+
+                {p.nudge === 'open' && (
+                  <div className="mt-4">
+                    <p className="rounded-2xl bg-bubblegum px-4 py-3 text-[16px]">
+                      <strong>{p.name} will see, privately:</strong> “{p.nudge_text}”
+                    </p>
+                    <div className="mt-3 flex items-center gap-3">
+                      <SecondaryButton
+                        className="!min-h-12 flex-1 text-[17px]"
+                        onClick={() => nudge(p.settlement_id)}
+                        disabled={busy === p.settlement_id}
+                      >
+                        {busy === p.settlement_id ? 'Sending…' : 'Send a nudge'}
+                      </SecondaryButton>
+                      <span className="shrink-0 text-sm text-muted">1 per friend per trip</span>
+                    </div>
+                  </div>
+                )}
+
+                {p.nudge === 'sent' && (
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <span className="text-sm text-muted">Evenly nudged {p.name} in the app.</span>
+                    <a
+                      href={whatsAppTextUrl(p.nudge_text)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 text-sm font-semibold underline"
+                    >
+                      Also send on WhatsApp
+                    </a>
+                  </div>
+                )}
+
+                {p.nudge === 'locked' && p.joined && (
+                  <p className="mt-2 text-sm text-muted">A nudge opens after their own reminder day.</p>
+                )}
               </Card>
             ))}
 

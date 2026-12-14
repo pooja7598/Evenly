@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useAuth } from '../lib/auth'
 import { listMyTrips, formatTripDates } from '../lib/trips'
 import { Page, Header, Main, PrimaryButton, Card, Loading, Notice, Footer, TripIcon } from '../components/ui'
+import { Alerts } from '../components/Alerts'
 
 export default function Home() {
   const { user } = useAuth()
@@ -17,6 +18,7 @@ export default function Home() {
     <Page>
       <Header title="My trips" />
       <Main className="flex flex-col gap-6">
+        <Alerts />
         <PrimaryButton as={Link} to="/start" className="min-h-16 text-[18px]">
           <span aria-hidden="true" className="text-2xl leading-none">+</span>
           Start a trip
