@@ -51,6 +51,21 @@ export default function TripPage() {
           {members.length} {members.length === 1 ? 'person' : 'people'} · Split: {splitLabel(trip.default_split)}
         </p>
 
+        {me && (
+          <Link
+            to={`/trips/${trip.id}/me`}
+            className="flex items-center justify-between gap-3 rounded-3xl bg-butter p-5 active:opacity-90"
+          >
+            <span>
+              <span className="block text-lg font-bold">My share</span>
+              <span className="block text-sm">What you pay or get back, after netting</span>
+            </span>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">
+              <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </Link>
+        )}
+
         <SecondaryButton
           as="a"
           href={whatsAppUrl(trip.name, link)}
@@ -120,16 +135,19 @@ function BillRow({ bill, members, me, onChanged }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
   const cat = category(bill.category)
+  // Only this phone's own share comes back from the database; the count comes from the bill.
   const shares = bill.bill_shares ?? []
+  const count = bill.share_count ?? 0
   const payer = members.find((m) => m.id === bill.paid_by_member_id)
   const payerName = payer ? (payer.id === me?.id ? 'You' : payer.name) : 'Someone'
   const iTicked = me && shares.some((s) => s.member_id === me.id)
   const myShare = me && shares.find((s) => s.member_id === me.id)
 
   let how
-  if (bill.is_open) how = `Open · ${shares.length} ticked so far`
-  else if (bill.split_type === 'manual') how = `Manual split · ${shares.length} ${shares.length === 1 ? 'person' : 'people'}`
-  else how = `Split equally · ${shares.length} ${shares.length === 1 ? 'person' : 'people'}`
+  const people = `${count} ${count === 1 ? 'person' : 'people'}`
+  if (bill.is_open) how = `Open · ${count} ticked so far`
+  else if (bill.split_type === 'manual') how = `Manual split · ${people}`
+  else how = `Split equally · ${people}`
 
   async function toggle() {
     setBusy(true)

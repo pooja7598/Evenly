@@ -43,7 +43,7 @@ export async function startTrip({ tripName, myName, friendNames, defaultSplit })
 export async function getTrip(tripId) {
   const { data, error } = await supabase
     .from('trips')
-    .select('id, name, default_split, share_code, created_at, members(id, name, is_starter, user_id, position), bills(id, title, amount_paise, paid_by_member_id, category, split_type, is_open, created_at, bill_shares(member_id, amount_paise))')
+    .select('id, name, default_split, share_code, created_at, members(id, name, is_starter, user_id, position), bills(id, title, amount_paise, paid_by_member_id, category, split_type, is_open, share_count, created_at, bill_shares(member_id, amount_paise))')
     .eq('id', tripId)
     .order('position', { referencedTable: 'members', ascending: true })
     .order('created_at', { referencedTable: 'bills', ascending: false })
@@ -118,4 +118,15 @@ export async function addBill({ tripId, title, amountPaise, paidByMemberId, cate
 export async function setBillParticipation(billId, isIn) {
   const { error } = await supabase.rpc('set_bill_participation', { p_bill_id: billId, p_in: isIn })
   if (error) throw error
+}
+
+// Netting runs in the database; this returns only this phone's own payments.
+export async function getMyShare(tripId) {
+  const { data, error } = await supabase.rpc('get_my_share', { p_trip_id: tripId })
+  if (error) throw error
+  return data
+}
+
+export function formatWholeRupees(rupees) {
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(rupees)
 }
