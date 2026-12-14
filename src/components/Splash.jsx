@@ -24,7 +24,8 @@ function markSeen() {
   }
 }
 
-// Logo video over the app on first open. The app (and the page a link points to,
+// Full-screen logo video over the app on first open. The background matches the
+// video's own Vermilion (#E26036 as browsers decode it) so there is no visible edge. The app (and the page a link points to,
 // e.g. /join/<code>) loads underneath, so when the splash ends the person is
 // already on the right page.
 export default function Splash() {
@@ -78,13 +79,13 @@ export default function Splash() {
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') setShow(false)
       }}
-      className={`fixed inset-0 z-50 grid cursor-pointer place-items-center bg-cream transition-opacity duration-200 ${
+      className={`fixed inset-0 z-50 cursor-pointer bg-[#E26036] transition-opacity duration-200 ${
         leaving ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >
       <video
         ref={videoRef}
-        src="/splash/evenly-logo.mp4"
+        src="/splash/evenly-splash.mp4"
         muted
         autoPlay
         playsInline
@@ -92,7 +93,7 @@ export default function Splash() {
         disablePictureInPicture
         disableRemotePlayback
         aria-hidden="true"
-        className="pointer-events-none aspect-square w-[min(78vw,360px)] rounded-[28px]"
+        className="pointer-events-none h-full w-full object-cover"
       />
     </div>
   )
