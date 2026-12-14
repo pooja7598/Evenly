@@ -13,6 +13,7 @@ import {
   setBillParticipation,
   getNewPhoneRequests,
   decideNewPhone,
+  getRevivedTrip,
 } from '../lib/trips'
 import { Page, Header, Main, PrimaryButton, SecondaryButton, QuietButton, Card, Avatar, Loading, Notice, Context, Footer, LockIcon } from '../components/ui'
 
@@ -152,9 +153,12 @@ export default function TripPage() {
         )}
 
         {closed ? (
-          <p className="rounded-2xl bg-card px-4 py-3 text-center text-muted">
-            This trip is closed, so bills can't be added or changed. Settling still works.
-          </p>
+          <>
+            <p className="rounded-2xl bg-card px-4 py-3 text-center text-muted">
+              This trip is closed, so bills can't be added or changed. Settling still works.
+            </p>
+            {me && <GoAgain tripId={trip.id} />}
+          </>
         ) : (
           <div className="sticky bottom-0 -mx-5 mt-auto bg-cream/95 px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur">
             <PrimaryButton as={Link} to={`/trips/${trip.id}/bills/new`}>
@@ -313,6 +317,39 @@ function NewPhoneRequests({ tripId, onChanged }) {
           {err}
         </p>
       )}
+    </section>
+  )
+}
+
+// On a closed trip: start a fresh trip with the same people, or a new one with a different group.
+function GoAgain({ tripId }) {
+  const [revived, setRevived] = useState(undefined)
+  useEffect(() => {
+    getRevivedTrip(tripId).then(setRevived)
+  }, [tripId])
+  if (revived === undefined) return null
+  return (
+    <section aria-labelledby="again-heading" className="flex flex-col gap-3">
+      <h2 id="again-heading" className="text-lg font-bold">
+        Next time
+      </h2>
+      {revived ? (
+        <PrimaryButton as={Link} to={`/trips/${revived.id}`}>
+          Open {revived.name}
+        </PrimaryButton>
+      ) : (
+        <PrimaryButton as={Link} to={`/trips/${tripId}/again`}>
+          Go again with this group
+        </PrimaryButton>
+      )}
+      <QuietButton as={Link} to="/start">
+        Start a new trip
+      </QuietButton>
+      <p className="text-center text-sm text-muted">
+        {revived
+          ? 'This group is already going again. Open payments stay here.'
+          : '"Start a new trip" is for a different group.'}
+      </p>
     </section>
   )
 }

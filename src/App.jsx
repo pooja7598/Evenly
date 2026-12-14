@@ -10,6 +10,7 @@ import MyShare from './screens/MyShare'
 import CloseTrip from './screens/CloseTrip'
 import Settle from './screens/Settle'
 import ComingBack from './screens/ComingBack'
+import GoAgainScreen from './screens/GoAgain'
 
 function Gate({ children }) {
   const { status, error } = useAuth()
@@ -47,6 +48,7 @@ export default function App() {
           <Route path="/trips/:tripId/close" element={<CloseTrip />} />
           <Route path="/trips/:tripId/settle/:settlementId" element={<Settle />} />
           <Route path="/trips/:tripId/back" element={<ComingBack />} />
+          <Route path="/trips/:tripId/again" element={<GoAgainScreen />} />
           <Route path="/join/:code" element={<Join />} />
           <Route path="*" element={<Home />} />
         </Routes>

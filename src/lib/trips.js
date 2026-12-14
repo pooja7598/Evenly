@@ -394,3 +394,28 @@ export function guessFromText(text, members, myId) {
     category,
   }
 }
+
+// Go again with this group: a fresh trip with the same people (claims kept),
+// no bills or balances. Returns the new trip id; if someone already went
+// again from this trip, returns that trip instead.
+export async function reviveTrip(oldTripId, { tripName, startDate, endDate } = {}) {
+  const { data, error } = await supabase.rpc('revive_trip', {
+    p_old_trip_id: oldTripId,
+    p_trip_name: tripName || null,
+    p_start_date: startDate || null,
+    p_end_date: endDate || null,
+  })
+  if (error) throw error
+  return data
+}
+
+// The trip started from this one with "Go again", if any (and if this phone is on it).
+export async function getRevivedTrip(oldTripId) {
+  const { data, error } = await supabase
+    .from('trips')
+    .select('id, name')
+    .eq('revived_from', oldTripId)
+    .maybeSingle()
+  if (error) return null
+  return data
+}
