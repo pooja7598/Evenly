@@ -203,3 +203,47 @@ export async function decideNewPhone(requestId, approve) {
   const { error } = await supabase.rpc('decide_new_phone', { p_request_id: requestId, p_approve: approve })
   if (error) throw error
 }
+
+// ---------- Settling ----------
+export async function getMyUpi() {
+  const { data, error } = await supabase.rpc('get_my_upi')
+  if (error) throw error
+  return data
+}
+
+export async function setMyUpi(upiId) {
+  const { error } = await supabase.rpc('set_my_upi', { p_upi_id: upiId })
+  if (error) throw error
+}
+
+export async function markSaysPaid(settlementId, method) {
+  const { error } = await supabase.rpc('mark_says_paid', { p_settlement_id: settlementId, p_method: method })
+  if (error) throw error
+}
+
+export async function confirmSettlement(settlementId) {
+  const { error } = await supabase.rpc('confirm_settlement', { p_settlement_id: settlementId })
+  if (error) throw error
+}
+
+export async function getComingBack(tripId) {
+  const { data, error } = await supabase.rpc('get_coming_back', { p_trip_id: tripId })
+  if (error) throw error
+  return data
+}
+
+// upi://pay?pa=<UPI ID>&pn=<payee name>&am=<amount>&cu=INR&tn=Evenly <trip>
+export function upiUrl({ upiId, payeeName, amountRupees, tripName }) {
+  const q = new URLSearchParams({
+    pa: upiId,
+    pn: payeeName,
+    am: String(amountRupees),
+    cu: 'INR',
+    tn: `Evenly ${tripName}`,
+  })
+  return `upi://pay?${q.toString().replace(/\+/g, '%20')}`
+}
+
+export function methodLabel(method) {
+  return method === 'cash' ? 'cash' : method === 'upi' ? 'UPI' : null
+}

@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useAuth } from '../lib/auth'
 import { getTrip, getMyShare, category, formatRupees, formatWholeRupees, formatTripDates } from '../lib/trips'
-import { Page, Header, Main, Card, Avatar, Loading, Notice, Context, Footer, QuietButton } from '../components/ui'
+import { Page, Header, Main, Card, Avatar, Loading, Notice, Context, Footer, QuietButton, PrimaryButton } from '../components/ui'
+import { PaymentStatus } from '../components/Status'
+import { UpiCard } from '../components/UpiCard'
 
 export default function MyShare() {
   const { tripId } = useParams()
@@ -51,6 +53,9 @@ export default function MyShare() {
   const people = payments.filter((p) => p.direction === (mode === 'owe' ? 'you_pay' : 'pays_you'))
   const single = people.length === 1 ? people[0] : null
   const friendCount = Math.max(members.length - 1, 0)
+  const closed = Boolean(trip.closed_at)
+  const starter = members.find((m) => m.is_starter)
+  const starterName = starter ? (starter.id === me?.id ? 'you' : starter.name) : 'the starter'
   const billWord = (n) => `${n} ${n === 1 ? 'bill' : 'bills'}`
 
   // "Why?" list: my own shares, and what I paid, on bills that count.
@@ -117,6 +122,31 @@ export default function MyShare() {
           )}
         </section>
 
+        {single && mode === 'owe' && closed && single.status !== 'confirmed' && (
+          <PrimaryButton as={Link} to={`/trips/${trip.id}/settle/${single.settlement_id}`}>
+            {single.status === 'says_paid' ? `Waiting for ${single.name} to confirm` : `Settle with ${single.name}`}
+          </PrimaryButton>
+        )}
+        {mode === 'owe' && !closed && (
+          <p className="rounded-2xl bg-card px-4 py-3 text-muted">
+            You can settle once {starterName} closes the trip, so the numbers can't move.
+          </p>
+        )}
+        {mode === 'owed' && closed && (
+          <Link
+            to={`/trips/${trip.id}/back`}
+            className="flex items-center justify-between gap-3 rounded-3xl border-2 border-charcoal bg-card p-5"
+          >
+            <span>
+              <span className="block text-lg font-bold">Coming back to you</span>
+              <span className="block text-sm text-muted">See who has paid and confirm what arrived</span>
+            </span>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">
+              <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </Link>
+        )}
+
         {people.length > 1 && (
           <section aria-label={mode === 'owe' ? 'Who you pay' : 'Who pays you'} className="flex flex-col gap-3">
             {people.map((p) => (
@@ -129,7 +159,20 @@ export default function MyShare() {
                     {p.bills?.length ? ` · ${p.bills.join(', ')}` : ''}
                   </p>
                 </div>
-                <PaymentStatus status={p.status} method={p.method} />
+                {p.direction === 'you_pay' && closed && p.status === 'not_yet' ? (
+                  <Link
+                    to={`/trips/${trip.id}/settle/${p.settlement_id}`}
+                    className="shrink-0 rounded-2xl bg-vermilion px-4 py-3 text-[16px] font-bold text-white"
+                  >
+                    Settle
+                  </Link>
+                ) : p.direction === 'you_pay' && closed && p.status === 'says_paid' ? (
+                  <Link to={`/trips/${trip.id}/settle/${p.settlement_id}`} className="shrink-0">
+                    <PaymentStatus status={p.status} method={p.method} />
+                  </Link>
+                ) : (
+                  <PaymentStatus status={p.status} method={p.method} />
+                )}
               </Card>
             ))}
             <p className="text-[15px] text-muted">
@@ -185,6 +228,8 @@ export default function MyShare() {
           </Card>
         )}
 
+        <UpiCard />
+
         <QuietButton as={Link} to={`/trips/${trip.id}`}>
           See the trip and all bills
         </QuietButton>
@@ -194,23 +239,3 @@ export default function MyShare() {
   )
 }
 
-// Status always in words; colour only backs it up.
-function PaymentStatus({ status, method }) {
-  if (!status || status === 'not_yet') return null
-  const how = method === 'cash' ? 'cash' : method === 'upi' ? 'UPI' : null
-  if (status === 'settled') {
-    return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-lime px-3 py-1 text-sm font-semibold">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-        Settled{how ? ` · ${how}` : ''}
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex shrink-0 rounded-full bg-white px-3 py-1 text-sm font-semibold">
-      Says paid{how ? ` · ${how}` : ''}
-    </span>
-  )
-}

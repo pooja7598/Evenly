@@ -18,10 +18,13 @@ Layout and wording follow the 7-page Evenly wireframes (PDF in the project files
 
 7. **Close the trip** (`/trips/:id/close`, starter only) – confirm screen from the wireframe, then the trip locks and WhatsApp opens with a message that names no amounts.
 
+8. **Settle** (`/trips/:id/settle/:settlementId`) – "Yes, I paid" / "Not yet"; UPI (opens `upi://pay?...` when the payee added a UPI ID, then "Did it go through?") or cash. Marks the payment "says paid".
+9. **Coming back to you** (`/trips/:id/back`) – the payer's list: says paid (Butter Yellow chip + Confirm), not yet (grey), settled (Lime Green chip with tick). Only the payer sees it.
+
 ## Set up Supabase (once)
 1. Create a Supabase project.
 2. Authentication > Sign In / Providers > turn on **Allow anonymous sign-ins**.
-3. SQL Editor > New query > run each file in `sql/` once, in order (`01-setup.sql`, then `02-add-bill.sql`, `03-my-share.sql`, `04-wireframe-match.sql`, `05-claim-name.sql`, `06-close-trip.sql`, …). Each file only adds to the ones before it.
+3. SQL Editor > New query > run each file in `sql/` once, in order (`01-setup.sql`, then `02-add-bill.sql`, `03-my-share.sql`, `04-wireframe-match.sql`, `05-claim-name.sql`, `06-close-trip.sql`, `07-settle.sql`, …). Each file only adds to the ones before it.
 4. Copy the project URL and anon (publishable) key from Project Settings > API.
 
 ## Run locally
@@ -51,6 +54,9 @@ path to the app so links like `/trips/…` and `/join/…` work on refresh.
   (status `not_yet`), sets `trips.closed_at` and logs `trip_closed`. Triggers then block changes to
   bills, splits and members (picking your name still works). After closing, My share reads from
   `settlements`, so the numbers never move.
+- Settling: `mark_says_paid` (friend), `confirm_settlement` (payer) log `says_paid` / `confirmed` events.
+  UPI IDs live on `members.upi_id`, which phones can't read directly; `get_my_share` returns a
+  payee's UPI ID only to people who owe them. Written-off payments never count as settled.
 - "Save trip" calls the `start_trip` database function, which creates the trip, the members
   and a `trip_started` row in `events` in one transaction.
 - Row level security: a phone sees a trip only once it is a member of it.

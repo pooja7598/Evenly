@@ -8,6 +8,8 @@ import Join from './screens/Join'
 import AddBill from './screens/AddBill'
 import MyShare from './screens/MyShare'
 import CloseTrip from './screens/CloseTrip'
+import Settle from './screens/Settle'
+import ComingBack from './screens/ComingBack'
 
 function Gate({ children }) {
   const { status, error } = useAuth()
@@ -43,6 +45,8 @@ export default function App() {
           <Route path="/trips/:tripId/bills/new" element={<AddBill />} />
           <Route path="/trips/:tripId/me" element={<MyShare />} />
           <Route path="/trips/:tripId/close" element={<CloseTrip />} />
+          <Route path="/trips/:tripId/settle/:settlementId" element={<Settle />} />
+          <Route path="/trips/:tripId/back" element={<ComingBack />} />
           <Route path="/join/:code" element={<Join />} />
           <Route path="*" element={<Home />} />
         </Routes>
