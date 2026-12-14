@@ -14,7 +14,7 @@ export function splitLabel(value) {
 export async function listMyTrips(userId) {
   const { data, error } = await supabase
     .from('members')
-    .select('id, name, is_starter, trip:trips(id, name, default_split, start_date, end_date, created_at, members(count))')
+    .select('id, name, is_starter, trip:trips(id, name, default_split, start_date, end_date, closed_at, created_at, members(count))')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
   if (error) throw error
@@ -45,7 +45,7 @@ export async function startTrip({ tripName, myName, friendNames, defaultSplit, s
 export async function getTrip(tripId) {
   const { data, error } = await supabase
     .from('trips')
-    .select('id, name, default_split, share_code, start_date, end_date, created_at, members(id, name, is_starter, user_id, position), bills(id, title, amount_paise, paid_by_member_id, category, split_type, is_open, share_count, created_at, bill_shares(member_id, amount_paise))')
+    .select('id, name, default_split, share_code, start_date, end_date, closed_at, created_at, members(id, name, is_starter, user_id, position), bills(id, title, amount_paise, paid_by_member_id, category, split_type, is_open, share_count, created_by, created_at, bill_shares(member_id, amount_paise))')
     .eq('id', tripId)
     .order('position', { referencedTable: 'members', ascending: true })
     .order('created_at', { referencedTable: 'bills', ascending: false })
@@ -61,6 +61,34 @@ export function shareLink(shareCode) {
 export function whatsAppUrl(tripName, link) {
   const text = `I've started ${tripName} on Evenly so nobody has to keep score. Tap to find your name: ${link}`
   return `https://wa.me/?text=${encodeURIComponent(text)}`
+}
+
+// Sent when the trip closes. Names no amounts.
+export function closedMessage(tripName, link) {
+  return `${tripName} is closed on Evenly. Tap to see your share and settle in two taps: ${link}`
+}
+
+export function closedWhatsAppUrl(tripName, link) {
+  return `https://wa.me/?text=${encodeURIComponent(closedMessage(tripName, link))}`
+}
+
+export async function closeTrip(tripId) {
+  const { data, error } = await supabase.rpc('close_trip', { p_trip_id: tripId })
+  if (error) throw error
+  return data
+}
+
+export function timeAgo(iso) {
+  const secs = (Date.now() - new Date(iso).getTime()) / 1000
+  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+  if (secs < 60) return 'just now'
+  if (secs < 3600) return rtf.format(-Math.round(secs / 60), 'minute')
+  if (secs < 86400) return rtf.format(-Math.round(secs / 3600), 'hour')
+  return rtf.format(-Math.round(secs / 86400), 'day')
+}
+
+export function formatClosedDate(iso) {
+  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 }
 
 export function formatRupees(paise) {

@@ -76,7 +76,7 @@ export default function MyShare() {
 
   return (
     <Page>
-      <Header title={trip.name} pill="Open" />
+      <Header title={trip.name} pill={trip.closed_at ? 'Closed' : 'Open'} pillIcon={trip.closed_at ? 'lock' : undefined} />
       <Main className="flex flex-col gap-5">
         <Context>{context}</Context>
 
@@ -95,6 +95,11 @@ export default function MyShare() {
             <p className="mt-3 text-lg font-bold">
               {mode === 'owe' ? `split between ${people.length} people who paid` : `from ${people.length} people`}
             </p>
+          )}
+          {single?.status && single.status !== 'not_yet' && (
+            <div className="mt-3">
+              <PaymentStatus status={single.status} method={single.method} />
+            </div>
           )}
           {single && (
             <p className="mt-3 text-[17px]">
@@ -117,13 +122,14 @@ export default function MyShare() {
             {people.map((p) => (
               <Card key={p.member_id} className="flex items-center gap-4 p-5">
                 <Avatar name={p.name} index={indexOf(p.member_id)} muted={!memberOf(p.member_id)?.user_id} />
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="text-[24px] leading-tight font-extrabold">{formatWholeRupees(p.amount_rupees)}</p>
                   <p className="text-muted">
                     {p.direction === 'you_pay' ? `to ${p.name}` : `from ${p.name}`}
                     {p.bills?.length ? ` · ${p.bills.join(', ')}` : ''}
                   </p>
                 </div>
+                <PaymentStatus status={p.status} method={p.method} />
               </Card>
             ))}
             <p className="text-[15px] text-muted">
@@ -185,5 +191,26 @@ export default function MyShare() {
       </Main>
       <Footer>{footer}</Footer>
     </Page>
+  )
+}
+
+// Status always in words; colour only backs it up.
+function PaymentStatus({ status, method }) {
+  if (!status || status === 'not_yet') return null
+  const how = method === 'cash' ? 'cash' : method === 'upi' ? 'UPI' : null
+  if (status === 'settled') {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-lime px-3 py-1 text-sm font-semibold">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        Settled{how ? ` · ${how}` : ''}
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex shrink-0 rounded-full bg-white px-3 py-1 text-sm font-semibold">
+      Says paid{how ? ` · ${how}` : ''}
+    </span>
   )
 }

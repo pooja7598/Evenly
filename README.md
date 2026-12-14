@@ -16,10 +16,12 @@ Split the cost of a trip or night out with friends. Mobile-first (390px), React 
 ## Design reference
 Layout and wording follow the 7-page Evenly wireframes (PDF in the project files). Top-level screens show the white wordmark with a status pill; inner screens show a white back button with the title. Every screen ends with a short reassurance footer.
 
+7. **Close the trip** (`/trips/:id/close`, starter only) – confirm screen from the wireframe, then the trip locks and WhatsApp opens with a message that names no amounts.
+
 ## Set up Supabase (once)
 1. Create a Supabase project.
 2. Authentication > Sign In / Providers > turn on **Allow anonymous sign-ins**.
-3. SQL Editor > New query > run each file in `sql/` once, in order (`01-setup.sql`, then `02-add-bill.sql`, `03-my-share.sql`, `04-wireframe-match.sql`, `05-claim-name.sql`, …). Each file only adds to the ones before it.
+3. SQL Editor > New query > run each file in `sql/` once, in order (`01-setup.sql`, then `02-add-bill.sql`, `03-my-share.sql`, `04-wireframe-match.sql`, `05-claim-name.sql`, `06-close-trip.sql`, …). Each file only adds to the ones before it.
 4. Copy the project URL and anon (publishable) key from Project Settings > API.
 
 ## Run locally
@@ -45,6 +47,10 @@ path to the app so links like `/trips/…` and `/join/…` work on refresh.
   are readable only by their owner, so no phone can list what everyone else owes.
 - Claiming uses `get_trip_for_claim` / `claim_member` (first tap wins) and logs a `claimed` event with
   `hours_since_trip_started` and `within_48h`. New-phone requests live in `claim_requests`.
+- Closing calls `close_trip`: nets the trip once with `_net_trip`, saves each payment in `settlements`
+  (status `not_yet`), sets `trips.closed_at` and logs `trip_closed`. Triggers then block changes to
+  bills, splits and members (picking your name still works). After closing, My share reads from
+  `settlements`, so the numbers never move.
 - "Save trip" calls the `start_trip` database function, which creates the trip, the members
   and a `trip_started` row in `events` in one transaction.
 - Row level security: a phone sees a trip only once it is a member of it.

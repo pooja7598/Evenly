@@ -5,6 +5,8 @@ import {
   getTrip,
   shareLink,
   whatsAppUrl,
+  closedWhatsAppUrl,
+  formatClosedDate,
   formatRupees,
   formatTripDates,
   category,
@@ -12,7 +14,7 @@ import {
   getNewPhoneRequests,
   decideNewPhone,
 } from '../lib/trips'
-import { Page, Header, Main, PrimaryButton, SecondaryButton, QuietButton, Card, Avatar, Loading, Notice, Context, Footer } from '../components/ui'
+import { Page, Header, Main, PrimaryButton, SecondaryButton, QuietButton, Card, Avatar, Loading, Notice, Context, Footer, LockIcon } from '../components/ui'
 
 export default function TripPage() {
   const { tripId } = useParams()
@@ -53,17 +55,19 @@ export default function TripPage() {
   const link = shareLink(trip.share_code)
   const me = members.find((m) => m.user_id === user.id)
   const starter = members.find((m) => m.is_starter)
+  const closed = Boolean(trip.closed_at)
   const context = [
     starter ? `Started by ${starter.id === me?.id ? 'you' : starter.name}` : null,
     formatTripDates(trip.start_date, trip.end_date),
     `${members.length} ${members.length === 1 ? 'person' : 'people'}`,
+    trip.closed_at ? `Closed ${formatClosedDate(trip.closed_at)}` : null,
   ]
     .filter(Boolean)
     .join(' · ')
 
   return (
     <Page>
-      <Header title={trip.name} pill="Open" />
+      <Header title={trip.name} pill={closed ? 'Closed' : 'Open'} pillIcon={closed ? 'lock' : undefined} />
       <Main className="flex flex-col gap-6">
         <Context>{context}</Context>
 
@@ -86,12 +90,12 @@ export default function TripPage() {
 
         <SecondaryButton
           as="a"
-          href={whatsAppUrl(trip.name, link)}
+          href={closed ? closedWhatsAppUrl(trip.name, link) : whatsAppUrl(trip.name, link)}
           target="_blank"
           rel="noopener noreferrer"
         >
           <WhatsAppIcon />
-          Share trip link
+          {closed ? 'Share on WhatsApp again' : 'Share trip link'}
         </SecondaryButton>
 
         <section aria-labelledby="members-heading">
@@ -134,25 +138,38 @@ export default function TripPage() {
           ) : (
             <ul className="flex flex-col gap-3">
               {bills.map((b) => (
-                <BillRow key={b.id} bill={b} members={members} me={me} onChanged={load} />
+                <BillRow key={b.id} bill={b} members={members} me={me} closed={closed} onChanged={load} />
               ))}
             </ul>
           )}
         </section>
 
-        <div className="sticky bottom-0 -mx-5 mt-auto bg-cream/95 px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur">
-          <PrimaryButton as={Link} to={`/trips/${trip.id}/bills/new`}>
-            <span aria-hidden="true" className="text-2xl leading-none">+</span>
-            Add bill
-          </PrimaryButton>
-        </div>
+        {me?.is_starter && !closed && (
+          <QuietButton as={Link} to={`/trips/${trip.id}/close`}>
+            <LockIcon size={18} />
+            Close trip
+          </QuietButton>
+        )}
+
+        {closed ? (
+          <p className="rounded-2xl bg-card px-4 py-3 text-center text-muted">
+            This trip is closed, so bills can't be added or changed. Settling still works.
+          </p>
+        ) : (
+          <div className="sticky bottom-0 -mx-5 mt-auto bg-cream/95 px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur">
+            <PrimaryButton as={Link} to={`/trips/${trip.id}/bills/new`}>
+              <span aria-hidden="true" className="text-2xl leading-none">+</span>
+              Add bill
+            </PrimaryButton>
+          </div>
+        )}
       </Main>
       <Footer>Each friend sees only their own share.</Footer>
     </Page>
   )
 }
 
-function BillRow({ bill, members, me, onChanged }) {
+function BillRow({ bill, members, me, closed, onChanged }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
   const cat = category(bill.category)
@@ -166,7 +183,9 @@ function BillRow({ bill, members, me, onChanged }) {
 
   let how
   const people = `${count} ${count === 1 ? 'person' : 'people'}`
-  if (bill.is_open) how = `Open · ${count} ticked so far`
+  if (bill.is_open && closed && count === 0) how = 'Left out: nobody ticked it'
+  else if (bill.is_open && closed) how = `Split between ${people} who ticked`
+  else if (bill.is_open) how = `Open · ${count} ticked so far`
   else if (bill.split_type === 'manual') how = `Manual split · ${people}`
   else how = `Split equally · ${people}`
 
@@ -205,7 +224,7 @@ function BillRow({ bill, members, me, onChanged }) {
             )}
           </div>
         </div>
-        {bill.is_open && me && (
+        {bill.is_open && me && !closed && (
           <button
             type="button"
             role="checkbox"

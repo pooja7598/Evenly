@@ -42,6 +42,16 @@ export default function AddBill() {
       </Page>
     )
   }
+  if (trip.closed_at) {
+    return (
+      <Page>
+        <Header title="Add a bill" back={`/trips/${tripId}`} />
+        <Main>
+          <Notice title="This trip is closed">Bills can't be added or changed after closing. Settling still works.</Notice>
+        </Main>
+      </Page>
+    )
+  }
   return <AddBillForm trip={trip} userId={user.id} />
 }
 

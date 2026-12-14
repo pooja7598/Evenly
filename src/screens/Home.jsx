@@ -52,6 +52,7 @@ export default function Home() {
                           formatTripDates(t.start_date, t.end_date),
                           `${t.memberCount} ${t.memberCount === 1 ? 'person' : 'people'}`,
                           t.iStarted ? 'You started it' : null,
+                          t.closed_at ? 'Closed' : null,
                         ]
                           .filter(Boolean)
                           .join(' · ')}
