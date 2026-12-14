@@ -18,13 +18,13 @@ Layout and wording follow the 7-page Evenly wireframes (PDF in the project files
 
 7. **Close the trip** (`/trips/:id/close`, starter only) – confirm screen from the wireframe, then the trip locks and WhatsApp opens with a message that names no amounts.
 
-8. **Settle** (`/trips/:id/settle/:settlementId`) – "Yes, I paid" / "Not yet"; UPI (opens `upi://pay?...` when the payee added a UPI ID, then "Did it go through?") or cash. Marks the payment "says paid".
+8. **Settle** (`/trips/:id/settle/:settlementId`) – "Paid by UPI" or "Paid in cash" (people pay outside Evenly, in their own UPI app or cash). Marks the payment "says paid" with that method.
 9. **Coming back to you** (`/trips/:id/back`) – the payer's list: says paid (Butter Yellow chip + Confirm), not yet (grey), settled (Lime Green chip with tick). Only the payer sees it.
 
 ## Set up Supabase (once)
 1. Create a Supabase project.
 2. Authentication > Sign In / Providers > turn on **Allow anonymous sign-ins**.
-3. SQL Editor > New query > run each file in `sql/` once, in order (`01-setup.sql`, then `02-add-bill.sql`, `03-my-share.sql`, `04-wireframe-match.sql`, `05-claim-name.sql`, `06-close-trip.sql`, `07-settle.sql`, `08-reminders-nudges.sql`, `09-ai-events.sql`, `10-go-again.sql`, …). Each file only adds to the ones before it.
+3. SQL Editor > New query > run each file in `sql/` once, in order (`01-setup.sql`, then `02-add-bill.sql`, `03-my-share.sql`, `04-wireframe-match.sql`, `05-claim-name.sql`, `06-close-trip.sql`, `07-settle.sql`, `08-reminders-nudges.sql`, `09-ai-events.sql`, `10-go-again.sql`, `11-remove-upi.sql`, …). Each file only adds to the ones before it.
 4. Copy the project URL and anon (publishable) key from Project Settings > API.
 
 ## Run locally
@@ -60,8 +60,10 @@ and the app falls back to the normal form if it fails or takes over 5 seconds.
   bills, splits and members (picking your name still works). After closing, My share reads from
   `settlements`, so the numbers never move.
 - Settling: `mark_says_paid` (friend), `confirm_settlement` (payer) log `says_paid` / `confirmed` events.
-  UPI IDs live on `members.upi_id`, which phones can't read directly; `get_my_share` returns a
-  payee's UPI ID only to people who owe them. Written-off payments never count as settled.
+  Evenly never asks for or stores a UPI ID. Written-off payments never count as settled.
+- Forms: every required field has a "*". On Save with a problem, nothing saves; the first problem
+  field is scrolled to, focused and shaken (not with reduce motion), and every problem field gets a
+  Vermilion border, a "!" and words under it (`src/lib/formErrors.jsx`).
 - Reminders: each person picks Day 3 (default), a day, or Never on My share (private; stored in
   member columns phones can't read). Days count from the day the trip closed, India time. On/after
   that day a Butter Yellow banner shows while they still owe; "Add to my calendar" downloads an .ics.

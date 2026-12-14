@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getMyReminder, setMyReminder, downloadReminderIcs, formatDay } from '../lib/trips'
 import { QuietButton, inputClass } from './ui'
+import { useFormErrors, errorProps, FieldError, Req } from '../lib/formErrors'
 
 // "Remind me to settle": Day 3 (default) / Pick a day / Never. Private to this phone's person.
 export function ReminderPicker({ tripId, tripName }) {
@@ -8,6 +9,7 @@ export function ReminderPicker({ tripId, tripName }) {
   const [picking, setPicking] = useState(false)
   const [draftDate, setDraftDate] = useState('')
   const [error, setError] = useState(null)
+  const { errors, check, clear, field } = useFormErrors()
 
   const load = () => getMyReminder(tripId).then(setRem).catch(() => setRem(null))
   useEffect(() => {
@@ -59,27 +61,42 @@ export function ReminderPicker({ tripId, tripName }) {
       </div>
 
       {picking && (
-        <div className="mt-3 flex gap-2">
-          <label htmlFor="remind-date" className="sr-only">
+        <form
+          noValidate
+          className="mt-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const ok = check([
+              ['remind-date', !draftDate ? 'Pick a day' : draftDate < today ? 'Pick today or a later day' : null],
+            ])
+            if (ok) choose('custom', draftDate)
+          }}
+        >
+          <label htmlFor="remind-date" className="mb-2 block font-bold">
             Reminder day
+            <Req />
           </label>
-          <input
-            id="remind-date"
-            type="date"
-            min={today}
-            className={inputClass}
-            value={draftDate}
-            onChange={(e) => setDraftDate(e.target.value)}
-          />
-          <button
-            type="button"
-            disabled={!draftDate}
-            onClick={() => choose('custom', draftDate)}
-            className="min-h-14 shrink-0 rounded-2xl bg-vermilion px-5 font-bold text-white disabled:opacity-50"
-          >
-            Set
-          </button>
-        </div>
+          <div className="flex gap-2">
+            <input
+              id="remind-date"
+              ref={field('remind-date')}
+              type="date"
+              min={today}
+              required
+              className={inputClass}
+              value={draftDate}
+              onChange={(e) => {
+                clear('remind-date')
+                setDraftDate(e.target.value)
+              }}
+              {...errorProps(errors, 'remind-date')}
+            />
+            <button type="submit" className="min-h-14 shrink-0 rounded-2xl bg-vermilion px-5 text-[18px] font-bold text-white">
+              Set
+            </button>
+          </div>
+          <FieldError name="remind-date" errors={errors} />
+        </form>
       )}
 
       <p className="mt-2 text-[15px] text-muted">

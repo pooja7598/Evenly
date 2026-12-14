@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { startTrip, SPLIT_OPTIONS } from '../lib/trips'
 import { Page, Header, Main, PrimaryButton, Card, Avatar, Footer, inputClass } from '../components/ui'
+import { useFormErrors, errorProps, FieldError, Req } from '../lib/formErrors'
 
 export default function StartTrip() {
   const navigate = useNavigate()
@@ -15,6 +16,7 @@ export default function StartTrip() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const friendInput = useRef(null)
+  const { errors, check, clear, field } = useFormErrors()
 
   function addFriend() {
     const name = friendDraft.trim()
@@ -30,11 +32,16 @@ export default function StartTrip() {
 
   const pendingFriend = friendDraft.trim()
   const datesBad = Boolean(startDate && endDate && endDate < startDate)
-  const canSave = tripName.trim() && myName.trim() && !datesBad && !saving
 
   async function onSave(e) {
     e.preventDefault()
-    if (!canSave) return
+    if (saving) return
+    const ok = check([
+      ['trip-name', tripName.trim() ? null : 'Add a trip name'],
+      ['end-date', datesBad ? 'The end date is before the start date' : null],
+      ['my-name', myName.trim() ? null : 'Add your name'],
+    ])
+    if (!ok) return
     // A name still sitting in the box counts too, so it isn't lost.
     const allFriends = pendingFriend ? [...friends, pendingFriend] : friends
     setSaving(true)
@@ -60,21 +67,28 @@ export default function StartTrip() {
     <Page>
       <Header title="Start a trip" back="/" />
       <Main>
-        <form onSubmit={onSave} className="flex flex-col gap-7">
+        <form onSubmit={onSave} noValidate className="flex flex-col gap-7">
           <div>
             <label htmlFor="trip-name" className="mb-2 block font-bold">
               Trip name
+              <Req />
             </label>
             <input
               id="trip-name"
+              ref={field('trip-name')}
               className={inputClass}
               placeholder="Goa weekend"
               value={tripName}
-              onChange={(e) => setTripName(e.target.value)}
+              onChange={(e) => {
+                clear('trip-name')
+                setTripName(e.target.value)
+              }}
               maxLength={60}
               autoComplete="off"
               required
+              {...errorProps(errors, 'trip-name')}
             />
+            <FieldError name="trip-name" errors={errors} />
           </div>
 
           <fieldset>
@@ -87,6 +101,7 @@ export default function StartTrip() {
                   className={`${inputClass} px-3`}
                   value={startDate}
                   onChange={(e) => {
+                    clear('end-date')
                     setStartDate(e.target.value)
                     if (!endDate || e.target.value > endDate) setEndDate(e.target.value)
                   }}
@@ -96,32 +111,43 @@ export default function StartTrip() {
                 <span className="mb-1 block text-sm text-muted">To</span>
                 <input
                   type="date"
+                  ref={field('end-date')}
                   className={`${inputClass} px-3`}
                   value={endDate}
                   min={startDate || undefined}
-                  onChange={(e) => setEndDate(e.target.value)}
+                  onChange={(e) => {
+                    clear('end-date')
+                    setEndDate(e.target.value)
+                  }}
+                  {...errorProps(errors, 'end-date')}
                 />
               </label>
             </div>
-            <p className="mt-2 text-sm text-muted">
-              {datesBad ? 'The end date is before the start date.' : 'Optional. Skip it for a single night out.'}
-            </p>
+            <FieldError name="end-date" errors={errors} />
+            <p className="mt-2 text-sm text-muted">Optional. Skip it for a single night out.</p>
           </fieldset>
 
           <div>
             <label htmlFor="my-name" className="mb-2 block font-bold">
               Your name
+              <Req />
             </label>
             <input
               id="my-name"
+              ref={field('my-name')}
               className={inputClass}
               placeholder="What friends call you"
               value={myName}
-              onChange={(e) => setMyName(e.target.value)}
+              onChange={(e) => {
+                clear('my-name')
+                setMyName(e.target.value)
+              }}
               maxLength={40}
               autoComplete="given-name"
               required
+              {...errorProps(errors, 'my-name')}
             />
+            <FieldError name="my-name" errors={errors} />
           </div>
 
           <div>
@@ -216,7 +242,7 @@ export default function StartTrip() {
             </p>
           )}
 
-          <PrimaryButton type="submit" disabled={!canSave}>
+          <PrimaryButton type="submit" disabled={saving}>
             {saving ? 'Saving…' : 'Save trip'}
           </PrimaryButton>
         </form>

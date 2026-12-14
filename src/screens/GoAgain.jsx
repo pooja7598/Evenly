@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import { useAuth } from '../lib/auth'
 import { getTrip, getRevivedTrip, reviveTrip } from '../lib/trips'
 import { Page, Header, Main, PrimaryButton, Card, Avatar, Loading, Notice, Context, Footer, inputClass } from '../components/ui'
+import { useFormErrors, errorProps, FieldError, Req } from '../lib/formErrors'
 
 // "Go again with this group": a fresh trip with the same people. Names that were
 // claimed stay claimed. No bills or balances carry over.
@@ -17,6 +18,7 @@ export default function GoAgain() {
   const [endDate, setEndDate] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
+  const { errors, check, clear, field } = useFormErrors()
 
   useEffect(() => {
     Promise.all([getTrip(tripId), getRevivedTrip(tripId)])
@@ -63,11 +65,15 @@ export default function GoAgain() {
 
   const members = trip.members ?? []
   const datesBad = Boolean(startDate && endDate && endDate < startDate)
-  const canSave = tripName.trim() && !datesBad && !saving
 
   async function onSave(e) {
     e.preventDefault()
-    if (!canSave) return
+    if (saving) return
+    const ok = check([
+      ['trip-name', tripName.trim() ? null : 'Add a trip name'],
+      ['end-date', datesBad ? 'The end date is before the start date' : null],
+    ])
+    if (!ok) return
     setSaving(true)
     setError(null)
     try {
@@ -83,22 +89,29 @@ export default function GoAgain() {
     <Page>
       <Header title="Go again" back={back} />
       <Main>
-        <form onSubmit={onSave} className="flex flex-col gap-7">
+        <form onSubmit={onSave} noValidate className="flex flex-col gap-7">
           <Context>Same group as {trip.name}</Context>
 
           <div>
             <label htmlFor="trip-name" className="mb-2 block font-bold">
               Trip name
+              <Req />
             </label>
             <input
               id="trip-name"
+              ref={field('trip-name')}
               className={inputClass}
               value={tripName}
-              onChange={(e) => setTripName(e.target.value)}
+              onChange={(e) => {
+                clear('trip-name')
+                setTripName(e.target.value)
+              }}
               maxLength={60}
               autoComplete="off"
               required
+              {...errorProps(errors, 'trip-name')}
             />
+            <FieldError name="trip-name" errors={errors} />
           </div>
 
           <div>
@@ -111,6 +124,7 @@ export default function GoAgain() {
                   className={`${inputClass} px-3`}
                   value={startDate}
                   onChange={(e) => {
+                    clear('end-date')
                     setStartDate(e.target.value)
                     if (!endDate || e.target.value > endDate) setEndDate(e.target.value)
                   }}
@@ -120,16 +134,20 @@ export default function GoAgain() {
                 <span className="mb-1 block text-sm text-muted">To</span>
                 <input
                   type="date"
+                  ref={field('end-date')}
                   className={`${inputClass} px-3`}
                   value={endDate}
                   min={startDate || undefined}
-                  onChange={(e) => setEndDate(e.target.value)}
+                  onChange={(e) => {
+                    clear('end-date')
+                    setEndDate(e.target.value)
+                  }}
+                  {...errorProps(errors, 'end-date')}
                 />
               </label>
             </div>
-            <p className="mt-2 text-sm text-muted">
-              {datesBad ? 'The end date is before the start date.' : 'Optional. Skip it for a single night out.'}
-            </p>
+            <FieldError name="end-date" errors={errors} />
+            <p className="mt-2 text-sm text-muted">Optional. Skip it for a single night out.</p>
           </div>
 
           <section aria-labelledby="who-heading">
@@ -166,7 +184,7 @@ export default function GoAgain() {
             </p>
           )}
 
-          <PrimaryButton type="submit" disabled={!canSave}>
+          <PrimaryButton type="submit" disabled={saving}>
             {saving ? 'Starting…' : 'Start the trip'}
           </PrimaryButton>
         </form>

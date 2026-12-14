@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { addBill, CATEGORIES, category, parseRupees, splitEqually, formatRupees } from '../lib/trips'
 import { PrimaryButton, QuietButton, Card, Avatar, inputClass } from './ui'
 import { Check, Switch, prefillToDraft } from '../screens/AddBill'
+import { useFormErrors, FieldError, groupErrorClass } from '../lib/formErrors'
 
 // Below this the field is highlighted with the words "Check this".
 const SURE = 0.7
@@ -62,6 +63,7 @@ export function CheckCard({ trip, me, result, onAiEdit, onFillForm, onSaved }) {
   const [touched, setTouched] = useState(() => new Set())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
+  const { errors, check, clear, field } = useFormErrors()
 
   const total = parseRupees(amountText)
   const amountValid = total !== null && total > 0
@@ -73,15 +75,22 @@ export function CheckCard({ trip, me, result, onAiEdit, onFillForm, onSaved }) {
   // A field needs checking if the AI was unsure and nobody has changed it yet, or if it's empty.
   const unsure = (field, empty) => empty || (!touched.has(field) && (conf[field] ?? 0) < SURE)
 
-  function edit(field) {
-    onAiEdit(field)
-    setTouched((prev) => new Set(prev).add(field))
+  function edit(name) {
+    onAiEdit(name)
+    clear(name)
+    setTouched((prev) => new Set(prev).add(name))
   }
 
-  const canSave = title.trim() && amountValid && paidBy && cat && inMembers.length > 0 && !saving
-
   async function save() {
-    if (!canSave) return
+    if (saving) return
+    const ok = check([
+      ['amount', !amountText.trim() ? 'Add an amount' : !amountValid ? 'Type an amount like 1200 or 1200.50' : null],
+      ['category', cat ? null : 'Pick a category'],
+      ['title', title.trim() ? null : 'Add what it was for'],
+      ['paid_by', paidBy ? null : 'Pick who paid'],
+      ['people_in', inMembers.length ? null : 'At least one person has to be in the split'],
+    ])
+    if (!ok) return
     setSaving(true)
     setError(null)
     try {
@@ -117,7 +126,15 @@ export function CheckCard({ trip, me, result, onAiEdit, onFillForm, onSaved }) {
         </div>
 
         {/* Amount + category */}
-        <div className={`-mx-2 mt-3 rounded-2xl px-2 py-2 ${unsure('amount', !amountValid) || unsure('category', !cat) ? 'bg-butter/35' : ''}`}>
+        <div
+          ref={(el) => {
+            field('amount')(el)
+            field('category')(el)
+          }}
+          className={`-mx-2 mt-3 rounded-2xl px-2 py-2 ${unsure('amount', !amountValid) || unsure('category', !cat) ? 'bg-butter/35' : ''} ${
+            errors.amount || errors.category ? groupErrorClass : ''
+          }`}
+        >
           <div className="flex items-center justify-between gap-3">
             <button
               type="button"
@@ -141,6 +158,8 @@ export function CheckCard({ trip, me, result, onAiEdit, onFillForm, onSaved }) {
           </div>
           <CheckWords show={unsure('amount', !amountValid)} empty={!amountValid} what="the amount" />
           <CheckWords show={unsure('category', !cat)} empty={!cat} what="the category" />
+          <FieldError name="amount" errors={errors} />
+          <FieldError name="category" errors={errors} />
 
           {open === 'amount' && (
             <div className="relative mt-3">
@@ -183,6 +202,9 @@ export function CheckCard({ trip, me, result, onAiEdit, onFillForm, onSaved }) {
 
         {/* For */}
         <Row
+          name="title"
+          errors={errors}
+          field={field}
           label="For"
           what="what it was for"
           value={title.trim() || 'Add what it was for'}
@@ -206,6 +228,9 @@ export function CheckCard({ trip, me, result, onAiEdit, onFillForm, onSaved }) {
 
         {/* Paid by */}
         <Row
+          name="paid_by"
+          errors={errors}
+          field={field}
           label="Paid by"
           what="who paid"
           value={payer ? `${payer.name}${payer.id === me?.id ? ' (you)' : ''}` : 'Pick who paid'}
@@ -238,6 +263,9 @@ export function CheckCard({ trip, me, result, onAiEdit, onFillForm, onSaved }) {
 
         {/* Split */}
         <Row
+          name="people_in"
+          errors={errors}
+          field={field}
           label="Split"
           what="who's in"
           value={inMembers.length ? `Equal, ${inMembers.length} ${inMembers.length === 1 ? 'person' : 'people'}` : 'Nobody in yet'}
@@ -282,10 +310,9 @@ export function CheckCard({ trip, me, result, onAiEdit, onFillForm, onSaved }) {
         </p>
       )}
       <div>
-        <PrimaryButton type="button" onClick={save} disabled={!canSave}>
+        <PrimaryButton type="button" onClick={save} disabled={saving}>
           {saving ? 'Saving…' : 'Save bill'}
         </PrimaryButton>
-        {!canSave && !saving && <p className="mt-2 text-center text-sm text-muted">Fill in the fields marked “Add this” first.</p>}
       </div>
       <QuietButton type="button" onClick={onFillForm}>
         Fill the form instead
@@ -294,9 +321,14 @@ export function CheckCard({ trip, me, result, onAiEdit, onFillForm, onSaved }) {
   )
 }
 
-function Row({ label, what, value, sub, unsure, empty, open, onChange, children }) {
+function Row({ name, errors, field, label, what, value, sub, unsure, empty, open, onChange, children }) {
   return (
-    <div className={`-mx-2 mt-1 border-t border-line px-2 py-3.5 ${unsure ? 'rounded-2xl border-transparent bg-butter/35' : ''}`}>
+    <div
+      ref={field(name)}
+      className={`-mx-2 mt-1 border-t border-line px-2 py-3.5 ${unsure ? 'rounded-2xl border-transparent bg-butter/35' : ''} ${
+        errors[name] ? `${groupErrorClass} mt-3 border-transparent` : ''
+      }`}
+    >
       <div className="flex items-center gap-3">
         <span className="w-16 shrink-0 text-muted">{label}</span>
         <div className="min-w-0 flex-1 text-right">
@@ -307,7 +339,8 @@ function Row({ label, what, value, sub, unsure, empty, open, onChange, children 
           {open ? 'Done' : 'Change'}
         </button>
       </div>
-      <CheckWords show={unsure} empty={empty} what={what} />
+      <CheckWords show={unsure && !errors[name]} empty={empty} what={what} />
+      <FieldError name={name} errors={errors} />
       {open && <div className="mt-3">{children}</div>}
     </div>
   )

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { getTrip, getMyShare, markSaysPaid, upiUrl, formatWholeRupees } from '../lib/trips'
-import { Page, Header, Main, Card, Avatar, Loading, Notice, Footer, PrimaryButton, QuietButton } from '../components/ui'
+import { getTrip, getMyShare, markSaysPaid, formatWholeRupees } from '../lib/trips'
+import { Page, Header, Main, Card, Avatar, Loading, Notice, Footer, PrimaryButton, SecondaryButton, QuietButton } from '../components/ui'
 import { PaymentStatus } from '../components/Status'
 
 // Settle one payment you owe (wireframe page 2).
@@ -10,10 +10,9 @@ export default function Settle() {
   const [trip, setTrip] = useState(undefined)
   const [payment, setPayment] = useState(undefined)
   const [error, setError] = useState(null)
-  // ask -> how -> (upi: check) -> done ; ask -> notyet
-  const [step, setStep] = useState('ask')
-  const [method, setMethod] = useState('upi')
-  const [busy, setBusy] = useState(false)
+  // pick -> done. Evenly never holds money or UPI IDs: people pay in their own UPI app or in cash.
+  const [step, setStep] = useState('pick')
+  const [busy, setBusy] = useState(null) // 'upi' | 'cash' while saving
 
   useEffect(() => {
     Promise.all([getTrip(tripId), getMyShare(tripId)])
@@ -63,14 +62,9 @@ export default function Settle() {
   const idx = members.findIndex((m) => m.id === payment.member_id)
   const name = payment.name
   const amount = formatWholeRupees(payment.amount_rupees)
-  const upi = payment.upi_id
-  const pay = upi && upiUrl({ upiId: upi, payeeName: name, amountRupees: payment.amount_rupees, tripName: trip.name })
-
-  // A plain link to upi:// lets the phone hand over to the UPI app; we then ask if it went through.
-  const upiButtonProps = { as: 'a', href: pay, onClick: () => setTimeout(() => setStep('check'), 300) }
 
   async function saysPaid(how) {
-    setBusy(true)
+    setBusy(how)
     setError(null)
     try {
       await markSaysPaid(payment.settlement_id, how)
@@ -79,7 +73,7 @@ export default function Settle() {
     } catch (e) {
       setError(e.message)
     }
-    setBusy(false)
+    setBusy(null)
   }
 
   return (
@@ -90,94 +84,29 @@ export default function Settle() {
           <Avatar name={name} index={idx} size="size-12" />
           <div className="min-w-0 flex-1">
             <p className="text-[32px] leading-tight font-extrabold">{amount}</p>
-            <p className="truncate text-muted">
-              to {name}
-              {upi ? ` · ${upi}` : ''}
-            </p>
+            <p className="truncate text-muted">to {name}</p>
           </div>
           <PaymentStatus status={payment.status} method={payment.method} />
         </Card>
 
-        {step === 'ask' && (
-          <section className="flex flex-col gap-3">
-            <h2 className="text-lg font-bold">Have you paid {name}?</h2>
-            <PrimaryButton onClick={() => setStep('how')}>Yes, I paid</PrimaryButton>
-            <QuietButton onClick={() => setStep('notyet')}>Not yet</QuietButton>
-          </section>
-        )}
-
-        {step === 'notyet' && (
-          <section className="flex flex-col gap-3">
-            <h2 className="text-lg font-bold">No rush</h2>
-            <p className="text-muted">
-              {pay
-                ? `Pay ${amount} with UPI now, or come back once you've paid ${name} another way.`
-                : `${name} hasn't added a UPI ID yet. Pay ${name} however suits you, then come back and tap “Yes, I paid”.`}
+        {step === 'pick' && (
+          <section className="flex flex-col gap-3" aria-labelledby="how-heading">
+            <h2 id="how-heading" className="text-lg font-bold">
+              How did you pay {name}?
+            </h2>
+            <p className="-mt-1 text-muted">
+              Pay {amount} in your own UPI app or in cash, then tap how you paid. {name} confirms it.
             </p>
-            {pay && <PrimaryButton {...upiButtonProps}>Pay {amount} with UPI</PrimaryButton>}
+            <PrimaryButton onClick={() => saysPaid('upi')} disabled={Boolean(busy)}>
+              {busy === 'upi' ? 'Saving…' : 'Paid by UPI'}
+            </PrimaryButton>
+            <SecondaryButton onClick={() => saysPaid('cash')} disabled={Boolean(busy)}>
+              {busy === 'cash' ? 'Saving…' : 'Paid in cash'}
+            </SecondaryButton>
             <QuietButton as={Link} to={back}>
-              Back to my share
+              Not yet
             </QuietButton>
           </section>
-        )}
-
-        {step === 'how' && (
-          <section className="flex flex-col gap-3">
-            <h2 className="text-lg font-bold">How did you pay?</h2>
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How did you pay?">
-              {[
-                ['upi', 'UPI'],
-                ['cash', 'Cash'],
-              ].map(([v, label]) => (
-                <button
-                  key={v}
-                  type="button"
-                  role="radio"
-                  aria-checked={method === v}
-                  onClick={() => setMethod(v)}
-                  className={`min-h-14 rounded-2xl border-2 text-[18px] font-bold ${
-                    method === v ? 'border-charcoal bg-butter' : 'border-line bg-card'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {method === 'cash' ? (
-              <PrimaryButton onClick={() => saysPaid('cash')} disabled={busy}>
-                {busy ? 'Saving…' : `I paid ${amount} in cash`}
-              </PrimaryButton>
-            ) : pay ? (
-              <>
-                <PrimaryButton {...upiButtonProps}>Pay {amount} with UPI</PrimaryButton>
-                <QuietButton onClick={() => saysPaid('upi')} disabled={busy}>
-                  I already paid by UPI
-                </QuietButton>
-              </>
-            ) : (
-              <>
-                <p className="text-muted">{name} hasn't added a UPI ID, so pay from your own UPI app first.</p>
-                <PrimaryButton onClick={() => saysPaid('upi')} disabled={busy}>
-                  {busy ? 'Saving…' : `I paid ${amount} by UPI`}
-                </PrimaryButton>
-              </>
-            )}
-          </section>
-        )}
-
-        {step === 'check' && (
-          <Card className="p-5">
-            <p className="text-sm font-bold tracking-wide text-muted uppercase">Back from your UPI app</p>
-            <p className="mt-1 text-xl font-bold">
-              Did {amount} go to {name}?
-            </p>
-            <div className="mt-4 flex flex-col gap-2">
-              <PrimaryButton onClick={() => saysPaid('upi')} disabled={busy}>
-                {busy ? 'Saving…' : 'Yes, it went through'}
-              </PrimaryButton>
-              <QuietButton {...upiButtonProps}>Not yet, open UPI again</QuietButton>
-            </div>
-          </Card>
         )}
 
         {step === 'done' && (
@@ -206,7 +135,7 @@ export default function Settle() {
           </h2>
           <ol className="flex flex-col gap-3">
             {[
-              <>You tap “Yes, I paid”</>,
+              <>You tap “Paid by UPI” or “Paid in cash”</>,
               <>{name} taps Confirm after checking</>,
               <>
                 Your share shows as <PaymentStatus status="confirmed" />
@@ -220,7 +149,7 @@ export default function Settle() {
           </ol>
         </section>
       </Main>
-      <Footer>Evenly never holds your money. UPI opens in your own app.</Footer>
+      <Footer>Evenly never holds your money. You pay in your own UPI app or in cash.</Footer>
     </Page>
   )
 }

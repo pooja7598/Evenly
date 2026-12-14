@@ -4,7 +4,6 @@ import { useAuth } from '../lib/auth'
 import { getTrip, getMyShare, category, formatRupees, formatWholeRupees, formatTripDates } from '../lib/trips'
 import { Page, Header, Main, Card, Avatar, Loading, Notice, Context, Footer, QuietButton, PrimaryButton } from '../components/ui'
 import { PaymentStatus } from '../components/Status'
-import { UpiCard } from '../components/UpiCard'
 import { Alerts } from '../components/Alerts'
 import { ReminderPicker } from '../components/ReminderPicker'
 
@@ -235,8 +234,6 @@ export default function MyShare() {
         {mode === 'owe' && people.some((p) => p.status !== 'confirmed' && p.status !== 'says_paid') && (
           <ReminderPicker tripId={trip.id} tripName={trip.name} />
         )}
-
-        <UpiCard />
 
         <QuietButton as={Link} to={`/trips/${trip.id}`}>
           See the trip and all bills

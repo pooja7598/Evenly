@@ -15,6 +15,7 @@ import {
 } from '../lib/trips'
 import { Page, Header, Main, PrimaryButton, Card, Avatar, Loading, Notice, Context, Footer, inputClass } from '../components/ui'
 import { JustTypeIt, CheckCard } from '../components/AiBill'
+import { useFormErrors, errorProps, FieldError, Req, groupErrorClass } from '../lib/formErrors'
 
 const AI_FIELDS = ['title', 'amount', 'paid_by', 'people_in', 'category']
 
@@ -212,18 +213,14 @@ export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiF
   const manualSum = manualRows.reduce((s, r) => s + (r.paise ?? 0), 0)
   const manualLeft = amountValid ? total - manualSum : null
 
-  let splitReady = false
-  if (split === 'equal') splitReady = equalMembers.length > 0
-  if (split === 'manual') splitReady = amountValid && manualRows.length > 0 && !manualInvalid && manualLeft === 0
-  if (split === 'items') splitReady = true
-
-  const canSave = title.trim() && amountValid && paidBy && cat && splitReady && !saving
+  const { errors, check, clear, field } = useFormErrors()
 
   // Log the first change to any field the AI filled in.
   const edited = (field) => aiFilled?.has(field) && onAiEdit?.(field)
 
   function toggleExempt(id) {
     edited('people_in')
+    clear('split-equal')
     setExempt((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
@@ -233,12 +230,32 @@ export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiF
   }
 
   function setManualRow(id, patch) {
+    clear('split-manual', 'manual-sum', `manual-${id}`)
     setManual((prev) => ({ ...prev, [id]: { in: false, text: '', ...prev[id], ...patch } }))
   }
 
   async function onSave(e) {
     e.preventDefault()
-    if (!canSave) return
+    if (saving) return
+    const manualSplit = split === 'manual'
+    const ok = check([
+      ['bill-title', title.trim() ? null : 'Add what it was for'],
+      ['bill-amount', !amountText.trim() ? 'Add an amount' : !amountValid ? 'Type an amount like 1200 or 1200.50' : null],
+      ['paid-by', paidBy ? null : 'Pick who paid'],
+      ['category', cat ? null : 'Pick a category'],
+      ['split-equal', split === 'equal' && equalMembers.length === 0 ? 'At least one person has to be in the split' : null],
+      ['split-manual', manualSplit && manualRows.length === 0 ? 'Tick who was in this bill' : null],
+      ...(manualSplit
+        ? manualRows.map((r) => [`manual-${r.member.id}`, r.paise === null ? `${r.member.name}'s amount isn't a number. Type it like 450` : null])
+        : []),
+      [
+        'manual-sum',
+        manualSplit && amountValid && manualRows.length > 0 && !manualInvalid && manualLeft !== 0
+          ? `Amounts add up to ${formatRupees(manualSum)}, the bill is ${formatRupees(total)}`
+          : null,
+      ],
+    ])
+    if (!ok) return
     let shares = []
     if (split === 'equal') shares = equalMembers.map((m) => ({ member_id: m.id }))
     if (split === 'manual') shares = manualRows.map((r) => ({ member_id: r.member.id, amount_paise: r.paise }))
@@ -262,67 +279,65 @@ export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiF
     }
   }
 
-  let saveHint = null
-  if (!title.trim()) saveHint = 'Add what it was for.'
-  else if (!amountValid) saveHint = 'Add the amount.'
-  else if (!cat) saveHint = 'Pick a category.'
-  else if (split === 'equal' && equalMembers.length === 0) saveHint = 'At least one person has to be in the split.'
-  else if (split === 'manual' && manualRows.length === 0) saveHint = 'Tick who was in it.'
-  else if (split === 'manual' && manualInvalid) saveHint = 'One of the amounts isn’t a number.'
-  else if (split === 'manual' && manualLeft !== 0)
-    saveHint = manualLeft > 0
-      ? `${formatRupees(manualLeft)} still to assign before you can save.`
-      : `${formatRupees(-manualLeft)} too much. Amounts must add up to the bill.`
-
   return (
-        <form onSubmit={onSave} className="flex flex-col gap-7">
+        <form onSubmit={onSave} noValidate className="flex flex-col gap-7">
           <div>
             <label htmlFor="bill-title" className="mb-2 block font-bold">
               What was it for?
+              <Req />
             </label>
             <input
               id="bill-title"
+              ref={field('bill-title')}
               className={inputClass}
               placeholder="Dinner at the dhaba"
               value={title}
               onChange={(e) => {
                 edited('title')
+                clear('bill-title')
                 setTitle(e.target.value)
               }}
               maxLength={60}
               autoComplete="off"
               required
+              {...errorProps(errors, 'bill-title')}
             />
+            <FieldError name="bill-title" errors={errors} />
           </div>
 
           <div>
             <label htmlFor="bill-amount" className="mb-2 block font-bold">
               Amount
+              <Req />
             </label>
             <div className="relative">
               <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[22px] font-bold">₹</span>
               <input
                 id="bill-amount"
+                ref={field('bill-amount')}
                 className={`${inputClass} pl-10 text-[22px] font-bold`}
                 placeholder="0"
                 inputMode="decimal"
                 value={amountText}
                 onChange={(e) => {
                   edited('amount')
+                  clear('bill-amount', 'manual-sum')
                   setAmountText(e.target.value)
                 }}
                 autoComplete="off"
                 required
+                {...errorProps(errors, 'bill-amount')}
               />
             </div>
-            {amountText && !amountValid && (
-              <p className="mt-2 text-sm font-semibold">Type an amount like 1200 or 1200.50.</p>
-            )}
+            <FieldError name="bill-amount" errors={errors} />
           </div>
 
-          <fieldset>
-            <legend className="mb-3 font-bold">Who paid?</legend>
-            <div className="flex flex-wrap gap-2">
+          <fieldset aria-describedby={errors['paid-by'] ? 'paid-by-error' : undefined}>
+            <legend className="mb-3 font-bold">
+              Who paid?
+              <Req />
+            </legend>
+            <div ref={field('paid-by')} className={`flex flex-wrap gap-2 ${errors['paid-by'] ? groupErrorClass : ''}`}>
               {members.map((m, i) => {
                 const selected = paidBy === m.id
                 return (
@@ -339,6 +354,7 @@ export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiF
                       checked={selected}
                       onChange={() => {
                         edited('paid_by')
+                        clear('paid-by')
                         setPaidBy(m.id)
                       }}
                     />
@@ -352,11 +368,15 @@ export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiF
                 )
               })}
             </div>
+            <FieldError name="paid-by" errors={errors} />
           </fieldset>
 
-          <fieldset>
-            <legend className="mb-3 font-bold">Category</legend>
-            <div className="flex flex-wrap gap-2">
+          <fieldset aria-describedby={errors.category ? 'category-error' : undefined}>
+            <legend className="mb-3 font-bold">
+              Category
+              <Req />
+            </legend>
+            <div ref={field('category')} className={`flex flex-wrap gap-2 ${errors.category ? groupErrorClass : ''}`}>
               {CATEGORIES.map((c) => {
                 const selected = cat === c.value
                 return (
@@ -373,6 +393,7 @@ export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiF
                       checked={selected}
                       onChange={() => {
                         edited('category')
+                        clear('category')
                         setCat(c.value)
                       }}
                     />
@@ -382,6 +403,7 @@ export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiF
                 )
               })}
             </div>
+            <FieldError name="category" errors={errors} />
           </fieldset>
 
           <fieldset>
@@ -402,7 +424,10 @@ export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiF
                       name="split"
                       className="sr-only"
                       checked={selected}
-                      onChange={() => setSplit(opt.value)}
+                      onChange={() => {
+                        clear('split-equal', 'split-manual', 'manual-sum')
+                        setSplit(opt.value)
+                      }}
                     />
                     {opt.label}
                   </label>
@@ -412,7 +437,8 @@ export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiF
 
             <div className="mt-4">
               {split === 'equal' && (
-                <Card>
+                <>
+                <Card ref={field('split-equal')} className={errors['split-equal'] ? groupErrorClass : ''}>
                   <ul>
                     {members.map((m, i) => {
                       const isIn = !exempt.has(m.id)
@@ -438,14 +464,21 @@ export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiF
                     })}
                   </ul>
                 </Card>
+                <FieldError name="split-equal" errors={errors} />
+                </>
               )}
 
               {split === 'manual' && (
                 <>
-                  <Card>
+                  <Card
+                    ref={field('split-manual')}
+                    className={errors['split-manual'] || errors['manual-sum'] ? groupErrorClass : ''}
+                  >
                     <ul>
                       {members.map((m, i) => {
                         const row = manual[m.id] ?? { in: false, text: '' }
+                        const rowKey = `manual-${m.id}`
+                        const firstTicked = manualRows[0]?.member.id === m.id
                         return (
                           <li key={m.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
                             <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
@@ -461,8 +494,13 @@ export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiF
                             <div className="relative w-28 shrink-0">
                               <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-bold text-muted">₹</span>
                               <input
+                                ref={(el) => {
+                                  field(rowKey)(el)
+                                  if (firstTicked) field('manual-sum')(el)
+                                }}
                                 aria-label={`${m.name}'s amount`}
-                                className="h-12 w-full rounded-xl border-2 border-charcoal bg-card pr-3 pl-7 text-right text-[17px] font-semibold focus:outline-none disabled:border-line disabled:bg-cream disabled:text-muted"
+                                {...errorProps(errors, rowKey)}
+                                className="h-12 w-full rounded-xl border-2 border-charcoal bg-card pr-3 pl-7 text-right text-[17px] font-semibold focus:outline-none disabled:border-line disabled:bg-cream disabled:text-muted aria-invalid:border-vermilion"
                                 inputMode="decimal"
                                 placeholder="0"
                                 value={row.text}
@@ -475,6 +513,10 @@ export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiF
                       })}
                     </ul>
                   </Card>
+                  <FieldError name="split-manual" errors={errors} />
+                  {manualRows.map((r) => (
+                    <FieldError key={r.member.id} name={`manual-${r.member.id}`} errors={errors} />
+                  ))}
                   <p role="status" className="mt-3 rounded-2xl bg-card px-4 py-3 font-semibold">
                     {!amountValid
                       ? 'Add the bill amount first.'
@@ -484,6 +526,7 @@ export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiF
                           ? `${formatRupees(manualSum)} of ${formatRupees(total)} · ${formatRupees(manualLeft)} left`
                           : `${formatRupees(manualSum)} of ${formatRupees(total)} · ${formatRupees(-manualLeft)} too much`}
                   </p>
+                  <FieldError name="manual-sum" errors={errors} />
                 </>
               )}
 
@@ -506,10 +549,9 @@ export function AddBillForm({ trip, userId, prefill = null, method = 'form', aiF
           )}
 
           <div>
-            <PrimaryButton type="submit" disabled={!canSave}>
+            <PrimaryButton type="submit" disabled={saving}>
               {saving ? 'Saving…' : 'Save bill'}
             </PrimaryButton>
-            {saveHint && !saving && <p className="mt-2 text-center text-sm text-muted">{saveHint}</p>}
           </div>
         </form>
   )

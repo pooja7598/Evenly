@@ -103,7 +103,7 @@ export function QuietButton({ as: As = 'button', className = '', ...props }) {
 }
 
 export const inputClass =
-  'w-full min-h-14 rounded-2xl border-2 border-charcoal bg-card px-4 text-[17px] text-charcoal placeholder:text-muted/70 focus:outline-none'
+  'w-full min-h-14 rounded-2xl border-2 border-charcoal bg-card px-4 text-[17px] text-charcoal placeholder:text-muted/70 focus:outline-none aria-invalid:border-vermilion'
 
 export function Card({ className = '', ...props }) {
   return <div className={`rounded-3xl border border-line bg-card ${className}`} {...props} />

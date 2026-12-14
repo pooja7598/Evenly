@@ -32,3 +32,16 @@
     outline-offset: 2px;
   }
 }
+
+/* Short, gentle side-to-side shake on the first field with a problem (about 0.3 s). */
+@keyframes field-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(2px); }
+}
+.field-shake { animation: field-shake 0.3s ease-in-out; }
+@media (prefers-reduced-motion: reduce) {
+  .field-shake { animation: none; }
+}
