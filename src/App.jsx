@@ -11,6 +11,7 @@ import CloseTrip from './screens/CloseTrip'
 import Settle from './screens/Settle'
 import ComingBack from './screens/ComingBack'
 import GoAgainScreen from './screens/GoAgain'
+import Splash from './components/Splash'
 
 function Gate({ children }) {
   const { status, error } = useAuth()
@@ -53,6 +54,7 @@ export default function App() {
           <Route path="*" element={<Home />} />
         </Routes>
       </Gate>
+      <Splash />
     </AuthProvider>
   )
 }
