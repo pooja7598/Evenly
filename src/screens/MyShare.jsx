@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { useAuth } from '../lib/auth'
-import { getTrip, getMyShare, category, formatRupees, formatWholeRupees } from '../lib/trips'
-import { Page, Header, Main, Card, Avatar, Loading, Notice } from '../components/ui'
+import { getTrip, getMyShare, category, formatRupees, formatWholeRupees, formatTripDates } from '../lib/trips'
+import { Page, Header, Main, Card, Avatar, Loading, Notice, Context, Footer, QuietButton } from '../components/ui'
 
 export default function MyShare() {
   const { tripId } = useParams()
@@ -20,12 +20,10 @@ export default function MyShare() {
       .catch((e) => setError(e.message))
   }, [tripId])
 
-  const back = `/trips/${tripId}`
-
   if (error || trip === null) {
     return (
       <Page>
-        <Header title="My share" back={back} />
+        <Header title="My share" />
         <Main>
           <Notice title="Can't show your share">{error ?? "This trip doesn't exist, or this phone isn't part of it."}</Notice>
         </Main>
@@ -35,7 +33,7 @@ export default function MyShare() {
   if (trip === undefined || !share) {
     return (
       <Page>
-        <Header title="My share" back={back} />
+        <Header title="My share" />
         <Main>
           <Loading label="Working out your share…" />
         </Main>
@@ -46,15 +44,16 @@ export default function MyShare() {
   const members = trip.members ?? []
   const me = members.find((m) => m.user_id === user.id)
   const indexOf = (id) => members.findIndex((m) => m.id === id)
+  const memberOf = (id) => members.find((m) => m.id === id)
   const payments = share.payments ?? []
-  const owe = payments.filter((p) => p.direction === 'you_pay')
-  const owed = payments.filter((p) => p.direction === 'pays_you')
   const total = Math.abs(share.net_rupees)
   const mode = share.net_rupees < 0 ? 'owe' : share.net_rupees > 0 ? 'owed' : 'square'
-  const people = mode === 'owe' ? owe : owed
+  const people = payments.filter((p) => p.direction === (mode === 'owe' ? 'you_pay' : 'pays_you'))
+  const single = people.length === 1 ? people[0] : null
   const friendCount = Math.max(members.length - 1, 0)
+  const billWord = (n) => `${n} ${n === 1 ? 'bill' : 'bills'}`
 
-  // "Why?" breakdown: my own shares and what I paid, on bills that count.
+  // "Why?" list: my own shares, and what I paid, on bills that count.
   const counted = (trip.bills ?? []).filter((b) => (b.share_count ?? 0) > 0)
   const myShares = counted
     .map((b) => ({ bill: b, share: (b.bill_shares ?? []).find((s) => s.member_id === me?.id) }))
@@ -63,72 +62,74 @@ export default function MyShare() {
   const sharesTotal = myShares.reduce((sum, x) => sum + x.share.amount_paise, 0)
   const paidTotal = iPaid.reduce((sum, b) => sum + b.amount_paise, 0)
 
-  const settleWith = people.length === 1 ? 'one person' : `${people.length} people`
-  const onlyName = people.length === 1 ? people[0].name : null
+  const context = [
+    `You're in as ${me?.name ?? 'you'}`,
+    formatTripDates(trip.start_date, trip.end_date),
+    `${friendCount} ${friendCount === 1 ? 'friend' : 'friends'}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  let footer = 'Each friend sees only their own share.'
+  if (single) footer = `Only you and ${single.name} can see this amount.`
+  else if (people.length > 1) footer = 'Each amount is seen only by you and that person.'
 
   return (
     <Page>
-      <Header title="My share" back={back} pill={trip.name} />
+      <Header title={trip.name} pill="Open" />
       <Main className="flex flex-col gap-5">
-        <p className="-mt-1 text-muted">
-          You're in as {me?.name ?? 'you'} · {friendCount} {friendCount === 1 ? 'friend' : 'friends'}
-        </p>
+        <Context>{context}</Context>
 
         <section aria-label="Your total" className="rounded-[28px] bg-butter p-6">
           <p className="text-lg font-semibold">
             {mode === 'owe' ? 'Your share' : mode === 'owed' ? "You're owed" : "You're all square"}
           </p>
           <p className="mt-1 text-[56px] leading-none font-extrabold tracking-tight">{formatWholeRupees(total)}</p>
-          {mode !== 'square' && (
+          {single && (
             <div className="mt-4 flex items-center gap-3">
-              {onlyName ? (
-                <>
-                  <Avatar name={onlyName} index={indexOf(people[0].member_id)} />
-                  <span className="text-xl font-bold">
-                    {mode === 'owe' ? `to ${onlyName}` : `from ${onlyName}`}
-                  </span>
-                </>
-              ) : (
-                <span className="text-xl font-bold">
-                  {mode === 'owe' ? `to ${people.length} people` : `from ${people.length} people`}
-                </span>
-              )}
+              <Avatar name={single.name} index={indexOf(single.member_id)} muted={!memberOf(single.member_id)?.user_id} />
+              <span className="text-xl font-bold">{mode === 'owe' ? `to ${single.name}` : `from ${single.name}`}</span>
             </div>
           )}
-          <p className="mt-3 text-[17px]">
-            {mode === 'square'
-              ? share.bill_count > 0
-                ? `Netted across ${share.bill_count} ${share.bill_count === 1 ? 'bill' : 'bills'}. Nothing to pay, nothing to collect.`
-                : 'No bills for you yet.'
-              : `Netted across ${share.bill_count} ${share.bill_count === 1 ? 'bill' : 'bills'}, so you settle with ${settleWith}.`}
-          </p>
+          {people.length > 1 && (
+            <p className="mt-3 text-lg font-bold">
+              {mode === 'owe' ? `split between ${people.length} people who paid` : `from ${people.length} people`}
+            </p>
+          )}
+          {single && (
+            <p className="mt-3 text-[17px]">
+              {mode === 'owe'
+                ? `Netted across ${billWord(share.bill_count)}, so you settle with one person.`
+                : `Netted across ${billWord(share.bill_count)}, so one person settles with you.`}
+            </p>
+          )}
+          {mode === 'square' && (
+            <p className="mt-3 text-[17px]">
+              {share.bill_count > 0
+                ? `Netted across ${billWord(share.bill_count)}. Nothing to pay, nothing to collect.`
+                : 'No bills for you yet.'}
+            </p>
+          )}
         </section>
 
-        {people.length > 0 && (
-          <section aria-labelledby="who-heading">
-            <h2 id="who-heading" className="sr-only">
-              {mode === 'owe' ? 'Who you pay' : 'Who pays you'}
-            </h2>
-            <Card>
-              <ul>
-                {people.map((p) => (
-                  <li key={p.member_id} className="flex items-center gap-3 border-b border-line px-5 py-4 last:border-b-0">
-                    <Avatar name={p.name} index={indexOf(p.member_id)} />
-                    <span className="min-w-0 flex-1 truncate text-[17px] font-semibold">{p.name}</span>
-                    <span
-                      className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${
-                        p.direction === 'you_pay' ? 'bg-bubblegum' : 'bg-lime'
-                      }`}
-                    >
-                      {p.direction === 'you_pay' ? 'You pay' : 'Pays you'}
-                    </span>
-                    <span className="w-20 shrink-0 text-right text-lg font-extrabold">
-                      {formatWholeRupees(p.amount_rupees)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
+        {people.length > 1 && (
+          <section aria-label={mode === 'owe' ? 'Who you pay' : 'Who pays you'} className="flex flex-col gap-3">
+            {people.map((p) => (
+              <Card key={p.member_id} className="flex items-center gap-4 p-5">
+                <Avatar name={p.name} index={indexOf(p.member_id)} muted={!memberOf(p.member_id)?.user_id} />
+                <div className="min-w-0">
+                  <p className="text-[24px] leading-tight font-extrabold">{formatWholeRupees(p.amount_rupees)}</p>
+                  <p className="text-muted">
+                    {p.direction === 'you_pay' ? `to ${p.name}` : `from ${p.name}`}
+                    {p.bills?.length ? ` · ${p.bills.join(', ')}` : ''}
+                  </p>
+                </div>
+              </Card>
+            ))}
+            <p className="text-[15px] text-muted">
+              Netted across {billWord(share.bill_count)}, so you settle with as few people as possible. Each one settles
+              on its own.
+            </p>
           </section>
         )}
 
@@ -136,27 +137,24 @@ export default function MyShare() {
           <Card className="p-5">
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="text-lg font-bold">Why {formatWholeRupees(total)}?</h2>
-              <span className="text-sm text-muted">
-                {myShares.length} {myShares.length === 1 ? 'bill' : 'bills'} you were in
-              </span>
+              <span className="text-[15px] text-muted">{billWord(myShares.length)} you were in</span>
             </div>
             <ul className="mt-3 flex flex-col gap-3">
               {myShares.map(({ bill, share: s }) => {
                 const c = category(bill.category)
                 const how =
                   bill.split_type === 'manual'
-                    ? `${formatRupees(bill.amount_paise)}, your part`
+                    ? 'your part'
                     : `${formatRupees(bill.amount_paise)} ÷ ${bill.share_count}`
                 return (
-                  <li key={bill.id} className="flex items-start gap-3">
-                    <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className={`rounded-full px-2.5 py-0.5 text-sm font-semibold ${c.className}`}>{c.label}</span>
-                        <span className="font-semibold">{bill.title}</span>
-                      </span>
-                      <span className="mt-0.5 block text-sm text-muted">{how}</span>
+                  <li key={bill.id} className="flex items-center gap-2">
+                    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-sm font-semibold ${c.className}`}>
+                      {c.label}
                     </span>
-                    <span className="shrink-0 pt-0.5 font-bold">{formatRupees(s.amount_paise)}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {bill.title} · {how}
+                    </span>
+                    <span className="shrink-0 font-bold">{formatRupees(s.amount_paise)}</span>
                   </li>
                 )
               })}
@@ -172,24 +170,20 @@ export default function MyShare() {
                     </li>
                   ))}
                 </ul>
+                <p className="mt-4 border-t border-line pt-3 text-sm text-muted">
+                  Your shares {formatRupees(sharesTotal)} − you paid {formatRupees(paidTotal)}, rounded to whole rupees
+                  and netted with the group.
+                </p>
               </>
             )}
-            <div className="mt-4 border-t border-line pt-3 text-sm text-muted">
-              <p>
-                Your shares {formatRupees(sharesTotal)} − you paid {formatRupees(paidTotal)}
-                {' = '}
-                {formatRupees(Math.abs(sharesTotal - paidTotal))} {sharesTotal >= paidTotal ? 'to pay' : 'to get back'}.
-              </p>
-              <p className="mt-1">Rounded to whole rupees and netted with the group, so you settle with as few people as possible.</p>
-            </div>
           </Card>
         )}
+
+        <QuietButton as={Link} to={`/trips/${trip.id}`}>
+          See the trip and all bills
+        </QuietButton>
       </Main>
-      <footer className="border-t border-line px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center text-muted">
-        {onlyName
-          ? `Only you and ${onlyName} can see this amount.`
-          : 'Only you can see this page. Each friend sees only their own share.'}
-      </footer>
+      <Footer>{footer}</Footer>
     </Page>
   )
 }

@@ -13,10 +13,13 @@ Split the cost of a trip or night out with friends. Mobile-first (390px), React 
 
 `/join/:code` is a placeholder for the "find your name" screen that comes next.
 
+## Design reference
+Layout and wording follow the 7-page Evenly wireframes (PDF in the project files). Top-level screens show the white wordmark with a status pill; inner screens show a white back button with the title. Every screen ends with a short reassurance footer.
+
 ## Set up Supabase (once)
 1. Create a Supabase project.
 2. Authentication > Sign In / Providers > turn on **Allow anonymous sign-ins**.
-3. SQL Editor > New query > run each file in `sql/` once, in order (`01-setup.sql`, then `02-add-bill.sql`, `03-my-share.sql`, …). Each file only adds to the ones before it.
+3. SQL Editor > New query > run each file in `sql/` once, in order (`01-setup.sql`, then `02-add-bill.sql`, `03-my-share.sql`, `04-wireframe-match.sql`, …). Each file only adds to the ones before it.
 4. Copy the project URL and anon (publishable) key from Project Settings > API.
 
 ## Run locally

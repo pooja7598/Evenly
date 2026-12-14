@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../lib/auth'
-import { listMyTrips, splitLabel } from '../lib/trips'
-import { Page, Header, Main, PrimaryButton, Card, Loading, Notice } from '../components/ui'
+import { listMyTrips, formatTripDates } from '../lib/trips'
+import { Page, Header, Main, PrimaryButton, Card, Loading, Notice, Footer, TripIcon } from '../components/ui'
 
 export default function Home() {
   const { user } = useAuth()
@@ -42,13 +42,19 @@ export default function Home() {
                 <li key={t.id}>
                   <Link
                     to={`/trips/${t.id}`}
-                    className="flex items-center justify-between gap-3 rounded-3xl border border-line bg-card p-5 active:bg-cream"
+                    className="flex items-center gap-3 rounded-3xl border border-line bg-card p-4 active:bg-cream"
                   >
-                    <div className="min-w-0">
+                    <TripIcon />
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-lg font-bold">{t.name}</p>
                       <p className="text-sm text-muted">
-                        {t.memberCount} {t.memberCount === 1 ? 'person' : 'people'} · {splitLabel(t.default_split)}
-                        {t.iStarted ? ' · You started it' : ''}
+                        {[
+                          formatTripDates(t.start_date, t.end_date),
+                          `${t.memberCount} ${t.memberCount === 1 ? 'person' : 'people'}`,
+                          t.iStarted ? 'You started it' : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </p>
                     </div>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0 text-muted">
@@ -61,6 +67,7 @@ export default function Home() {
           )}
         </section>
       </Main>
+      <Footer>Works in your browser. Nothing to install.</Footer>
     </Page>
   )
 }

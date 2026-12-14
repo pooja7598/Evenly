@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useAuth } from '../lib/auth'
-import { getTrip, shareLink, whatsAppUrl, splitLabel, formatRupees, category, setBillParticipation } from '../lib/trips'
-import { Page, Header, Main, PrimaryButton, SecondaryButton, Card, Avatar, Loading, Notice } from '../components/ui'
+import { getTrip, shareLink, whatsAppUrl, formatRupees, formatTripDates, category, setBillParticipation } from '../lib/trips'
+import { Page, Header, Main, PrimaryButton, SecondaryButton, Card, Avatar, Loading, Notice, Context, Footer } from '../components/ui'
 
 export default function TripPage() {
   const { tripId } = useParams()
@@ -18,7 +18,7 @@ export default function TripPage() {
   if (error || trip === null) {
     return (
       <Page>
-        <Header title="Trip" back="/" />
+        <Header title="Trip" />
         <Main>
           <Notice title="Can't open this trip">
             {error ?? "It doesn't exist, or this phone isn't part of it."}
@@ -30,7 +30,7 @@ export default function TripPage() {
   if (trip === undefined) {
     return (
       <Page>
-        <Header title="Trip" back="/" />
+        <Header title="Trip" />
         <Main>
           <Loading />
         </Main>
@@ -42,14 +42,20 @@ export default function TripPage() {
   const bills = trip.bills ?? []
   const link = shareLink(trip.share_code)
   const me = members.find((m) => m.user_id === user.id)
+  const starter = members.find((m) => m.is_starter)
+  const context = [
+    starter ? `Started by ${starter.id === me?.id ? 'you' : starter.name}` : null,
+    formatTripDates(trip.start_date, trip.end_date),
+    `${members.length} ${members.length === 1 ? 'person' : 'people'}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <Page>
-      <Header title={trip.name} back="/" />
+      <Header title={trip.name} pill="Open" />
       <Main className="flex flex-col gap-6">
-        <p className="-mt-1 text-muted">
-          {members.length} {members.length === 1 ? 'person' : 'people'} · Split: {splitLabel(trip.default_split)}
-        </p>
+        <Context>{context}</Context>
 
         {me && (
           <Link
@@ -87,15 +93,17 @@ export default function TripPage() {
                   key={m.id}
                   className="flex items-center gap-3 border-b border-line px-5 py-3 last:border-b-0"
                 >
-                  <Avatar name={m.name} index={i} />
+                  <Avatar name={m.name} index={i} muted={!m.user_id} />
                   <span className="flex-1 truncate text-[17px] font-semibold">{m.name}</span>
-                  {m.user_id === user.id ? (
-                    <Tag className="bg-butter">You{m.is_starter ? ' · Started it' : ''}</Tag>
-                  ) : m.user_id ? (
-                    <Tag className="bg-lime">Joined</Tag>
-                  ) : (
-                    <Tag className="bg-cream text-muted">Not joined yet</Tag>
-                  )}
+                  <span className="shrink-0 text-sm text-muted">
+                    {m.user_id === user.id
+                      ? m.is_starter
+                        ? 'You · started it'
+                        : 'You'
+                      : m.user_id
+                        ? 'Joined'
+                        : 'Not joined yet'}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -127,6 +135,7 @@ export default function TripPage() {
           </PrimaryButton>
         </div>
       </Main>
+      <Footer>Each friend sees only their own share.</Footer>
     </Page>
   )
 }
@@ -215,11 +224,6 @@ function BillRow({ bill, members, me, onChanged }) {
   )
 }
 
-function Tag({ className = '', children }) {
-  return (
-    <span className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${className}`}>{children}</span>
-  )
-}
 
 function WhatsAppIcon() {
   return (

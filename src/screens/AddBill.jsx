@@ -10,10 +10,7 @@ import {
   splitEqually,
   formatRupees,
 } from '../lib/trips'
-import { Page, Header, Main, PrimaryButton, Card, Avatar, Loading, Notice } from '../components/ui'
-
-const inputClass =
-  'w-full min-h-14 rounded-2xl border border-line bg-card px-4 text-[17px] text-charcoal placeholder:text-muted/70 focus:border-charcoal focus:outline-none'
+import { Page, Header, Main, PrimaryButton, Card, Avatar, Loading, Notice, Context, Footer, inputClass } from '../components/ui'
 
 export default function AddBill() {
   const { tripId } = useParams()
@@ -28,7 +25,7 @@ export default function AddBill() {
   if (loadError || trip === null) {
     return (
       <Page>
-        <Header title="Add bill" back={`/trips/${tripId}`} />
+        <Header title="Add a bill" back={`/trips/${tripId}`} />
         <Main>
           <Notice title="Can't open this trip">{loadError ?? "It doesn't exist, or this phone isn't part of it."}</Notice>
         </Main>
@@ -38,7 +35,7 @@ export default function AddBill() {
   if (trip === undefined) {
     return (
       <Page>
-        <Header title="Add bill" back={`/trips/${tripId}`} />
+        <Header title="Add a bill" back={`/trips/${tripId}`} />
         <Main>
           <Loading />
         </Main>
@@ -138,9 +135,10 @@ function AddBillForm({ trip, userId }) {
 
   return (
     <Page>
-      <Header title="Add bill" back={`/trips/${trip.id}`} pill={trip.name} />
+      <Header title="Add a bill" back={`/trips/${trip.id}`} />
       <Main>
         <form onSubmit={onSave} className="flex flex-col gap-7">
+          <Context>{trip.name} · open</Context>
           <div>
             <label htmlFor="bill-title" className="mb-2 block font-bold">
               What was it for?
@@ -315,7 +313,7 @@ function AddBillForm({ trip, userId }) {
                               <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-bold text-muted">₹</span>
                               <input
                                 aria-label={`${m.name}'s amount`}
-                                className="h-12 w-full rounded-xl border border-line bg-card pr-3 pl-7 text-right text-[17px] font-semibold focus:border-charcoal focus:outline-none disabled:bg-cream disabled:text-muted"
+                                className="h-12 w-full rounded-xl border-2 border-charcoal bg-card pr-3 pl-7 text-right text-[17px] font-semibold focus:outline-none disabled:border-line disabled:bg-cream disabled:text-muted"
                                 inputMode="decimal"
                                 placeholder="0"
                                 value={row.text}
@@ -366,6 +364,7 @@ function AddBillForm({ trip, userId }) {
           </div>
         </form>
       </Main>
+      <Footer>Nothing is saved until you tap Save.</Footer>
     </Page>
   )
 }

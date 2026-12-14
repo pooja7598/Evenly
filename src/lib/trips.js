@@ -14,7 +14,7 @@ export function splitLabel(value) {
 export async function listMyTrips(userId) {
   const { data, error } = await supabase
     .from('members')
-    .select('id, name, is_starter, trip:trips(id, name, default_split, created_at, members(count))')
+    .select('id, name, is_starter, trip:trips(id, name, default_split, start_date, end_date, created_at, members(count))')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
   if (error) throw error
@@ -29,12 +29,14 @@ export async function listMyTrips(userId) {
 }
 
 // Creates the trip, its members and the "trip_started" event in one transaction.
-export async function startTrip({ tripName, myName, friendNames, defaultSplit }) {
+export async function startTrip({ tripName, myName, friendNames, defaultSplit, startDate, endDate }) {
   const { data, error } = await supabase.rpc('start_trip', {
     p_trip_name: tripName,
     p_my_name: myName,
     p_friend_names: friendNames,
     p_default_split: defaultSplit,
+    p_start_date: startDate || null,
+    p_end_date: endDate || null,
   })
   if (error) throw error
   return data // trip id
@@ -43,7 +45,7 @@ export async function startTrip({ tripName, myName, friendNames, defaultSplit })
 export async function getTrip(tripId) {
   const { data, error } = await supabase
     .from('trips')
-    .select('id, name, default_split, share_code, created_at, members(id, name, is_starter, user_id, position), bills(id, title, amount_paise, paid_by_member_id, category, split_type, is_open, share_count, created_at, bill_shares(member_id, amount_paise))')
+    .select('id, name, default_split, share_code, start_date, end_date, created_at, members(id, name, is_starter, user_id, position), bills(id, title, amount_paise, paid_by_member_id, category, split_type, is_open, share_count, created_at, bill_shares(member_id, amount_paise))')
     .eq('id', tripId)
     .order('position', { referencedTable: 'members', ascending: true })
     .order('created_at', { referencedTable: 'bills', ascending: false })
@@ -129,4 +131,18 @@ export async function getMyShare(tripId) {
 
 export function formatWholeRupees(rupees) {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(rupees)
+}
+
+// "2026-11-12", "2026-11-14" -> "12–14 Nov". Returns null when there are no dates.
+export function formatTripDates(start, end) {
+  if (!start) return null
+  const a = new Date(`${start}T00:00:00Z`)
+  const b = new Date(`${end || start}T00:00:00Z`)
+  const day = (d) => d.getUTCDate()
+  const mon = (d) => d.toLocaleString('en-IN', { month: 'short', timeZone: 'UTC' })
+  const thisYear = new Date().getUTCFullYear()
+  const yr = (d) => (a.getUTCFullYear() !== b.getUTCFullYear() || d.getUTCFullYear() !== thisYear ? ` ${d.getUTCFullYear()}` : '')
+  if (a.getTime() === b.getTime()) return `${day(a)} ${mon(a)}${yr(a)}`
+  if (a.getUTCMonth() === b.getUTCMonth() && a.getUTCFullYear() === b.getUTCFullYear()) return `${day(a)}–${day(b)} ${mon(b)}${yr(b)}`
+  return `${day(a)} ${mon(a)}${a.getUTCFullYear() !== b.getUTCFullYear() ? ` ${a.getUTCFullYear()}` : ''} – ${day(b)} ${mon(b)}${yr(b)}`
 }

@@ -1,10 +1,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { startTrip, SPLIT_OPTIONS } from '../lib/trips'
-import { Page, Header, Main, PrimaryButton, Card, Avatar } from '../components/ui'
-
-const inputClass =
-  'w-full min-h-14 rounded-2xl border border-line bg-card px-4 text-[17px] text-charcoal placeholder:text-muted/70 focus:border-charcoal focus:outline-none'
+import { Page, Header, Main, PrimaryButton, Card, Avatar, Footer, inputClass } from '../components/ui'
 
 export default function StartTrip() {
   const navigate = useNavigate()
@@ -13,6 +10,8 @@ export default function StartTrip() {
   const [friendDraft, setFriendDraft] = useState('')
   const [friends, setFriends] = useState([])
   const [split, setSplit] = useState('equal')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const friendInput = useRef(null)
@@ -30,7 +29,8 @@ export default function StartTrip() {
   }
 
   const pendingFriend = friendDraft.trim()
-  const canSave = tripName.trim() && myName.trim() && !saving
+  const datesBad = Boolean(startDate && endDate && endDate < startDate)
+  const canSave = tripName.trim() && myName.trim() && !datesBad && !saving
 
   async function onSave(e) {
     e.preventDefault()
@@ -46,6 +46,8 @@ export default function StartTrip() {
         myName: myName.trim(),
         friendNames: allFriends,
         defaultSplit: split,
+        startDate,
+        endDate: endDate || startDate,
       })
       navigate(`/trips/${tripId}`, { replace: true })
     } catch (err) {
@@ -75,6 +77,37 @@ export default function StartTrip() {
             />
           </div>
 
+          <fieldset>
+            <legend className="mb-2 font-bold">When</legend>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="mb-1 block text-sm text-muted">From</span>
+                <input
+                  type="date"
+                  className={`${inputClass} px-3`}
+                  value={startDate}
+                  onChange={(e) => {
+                    setStartDate(e.target.value)
+                    if (!endDate || e.target.value > endDate) setEndDate(e.target.value)
+                  }}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-sm text-muted">To</span>
+                <input
+                  type="date"
+                  className={`${inputClass} px-3`}
+                  value={endDate}
+                  min={startDate || undefined}
+                  onChange={(e) => setEndDate(e.target.value)}
+                />
+              </label>
+            </div>
+            <p className="mt-2 text-sm text-muted">
+              {datesBad ? 'The end date is before the start date.' : 'Optional. Skip it for a single night out.'}
+            </p>
+          </fieldset>
+
           <div>
             <label htmlFor="my-name" className="mb-2 block font-bold">
               Your name
@@ -92,10 +125,9 @@ export default function StartTrip() {
           </div>
 
           <div>
-            <label htmlFor="friend-name" className="mb-1 block font-bold">
+            <label htmlFor="friend-name" className="mb-2 block font-bold">
               Friends
             </label>
-            <p className="mb-2 text-sm text-muted">Type one name at a time. Just names, no numbers.</p>
             <div className="flex gap-2">
               <input
                 id="friend-name"
@@ -123,6 +155,7 @@ export default function StartTrip() {
                 Add
               </button>
             </div>
+            <p className="mt-2 text-sm text-muted">Type one name at a time. Just names, no numbers.</p>
             {friends.length > 0 && (
               <ul className="mt-3 flex flex-col gap-2" aria-label="Friends added">
                 {friends.map((name, i) => (
@@ -188,6 +221,7 @@ export default function StartTrip() {
           </PrimaryButton>
         </form>
       </Main>
+      <Footer>Friends join from a link. No signup, no phone numbers.</Footer>
     </Page>
   )
 }
